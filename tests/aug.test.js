@@ -185,11 +185,22 @@ for (let i = 0; i < 3; i++) A(st, i, { t: 'augPick', idx: 0 });
 const ai = st.draw.findIndex(x => E.CARDS[x].aug); const ac = st.draw.splice(ai, 1)[0]; st.draw.push(ac);
 const cur = st.cur, hc = H(st, cur), ac0 = st.players[cur].augs.length;
 r = D(st, cur);
-ok('증강 카드: 증강 획득 + 이어서 한 번 더', r.ok && st.cur === cur && H(st, cur) === hc && st.players[cur].augs.length >= ac0 + 1 && st.removed.includes(ac) && cons(st));
+ok('증강 카드: 3택1 제안 + 이어서 한 번 더', r.ok && st.cur === cur && H(st, cur) === hc && st.players[cur].augs.length === ac0 && st.players[cur].augOffers.length === 1 && st.players[cur].augOffers[0].offers.length === 3 && st.removed.includes(ac) && cons(st));
+{ const o = st.players[cur].augOffers[0];
+  ok('증강 카드 선택지 등급 = 칸 등급', o.offers.every((id, i) => E.AUGS[id].g === o.grades[i]) && new Set(o.offers).size === 3);
+  ok('증강 카드에는 새로고침 없음', !A(st, cur, { t: 'augReroll', idx: 0 }).ok);
+  const pick = o.offers[1] === 'greedy' ? 0 : 1, want = o.offers[pick];
+  ok('증강 카드 고르기', A(st, cur, { t: 'augCardPick', idx: pick }).ok && E.has(st.players[cur], want) && st.players[cur].augOffers.length === 0);
+  ok('고를 것 없으면 거부', !A(st, cur, { t: 'augCardPick', idx: 0 }).ok);
+  ok('남의 시점엔 선택지 없음', E.viewFor(st, (cur + 1) % 3).augOffer === null); }
 // 공격으로 여러 장 받다 증강 카드
 st.draw.push(st.draw.splice(st.draw.findIndex(x => E.CARDS[x].aug), 1)[0]);
 st.attack = 3; st.discard.push(st.discard.pop()); const hc2 = H(st, st.cur);
 const cur2 = st.cur; D(st, cur2); ok('공격 중 증강 카드: 받고 장수는 그대로', H(st, cur2) === hc2 + 3 && cons(st));
+ok('공격 중 증강 카드도 3택1 제안 (뽑은 장수만큼 줄 섬)', st.players[cur2].augOffers.length >= 1);
+{ const q0 = st.players[cur2].augOffers.length, t0 = st.players[cur2].augOffers[0].dl; const n0 = st.players[cur2].augs.length; E.tick(st, t0 + 1);
+  ok('15초 지나면 무작위로 골라짐', st.players[cur2].augOffers.length === q0 - 1 && st.players[cur2].augs.length >= n0 + 1);
+  if (q0 > 1) ok('다음 선택지는 이어서 15초', st.players[cur2].augOffers[0].dl === t0 + 1 + 15000); }
 ok('즉시 종료 모드: 추가 증강 라운드 없음', !st.phase);
 { const t = E.createGame({ augments: true }, Array.from({ length: 7 }, (_, i) => ({ name: 'p' + i })), 5, 0); ok('7명 일반 모드: 증강 카드 5장', t.draw.filter(x => E.CARDS[x].aug).length === 5 && cons(t)); }
 { const t = E.createGame({ augments: false }, [{ name: 'a' }, { name: 'b' }], 5, 0); ok('증강 끄면 증강 카드 없음', t.deckSize === 54); }

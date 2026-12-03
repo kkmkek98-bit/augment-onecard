@@ -263,7 +263,7 @@
     if (cfg.jokers) deck.push(BJ, CJ);
     specs.forEach((s, i) => st.players.push({
       id: i, name: s.name, isAI: !!s.isAI, persona: s.persona || 'safe', color: s.color || '#888',
-      hand: [], status: 'playing', oc: null, place: 0, played: 0, augs: [], choice: null, extra: false, known: null,
+      hand: [], status: 'playing', oc: null, place: 0, played: 0, augs: [], choice: null, extra: false, known: null, augOffers: [],
       drawn: 0, recvAtk: 0, dealtAtk: 0, maxHand: 0, augCards: 0, called: 0, augUsed: 0
     }));
     shuffle(st, deck);
@@ -317,7 +317,7 @@
   function endPhase(st, now, ev) {
     const dur = Math.max(0, now - st.phase.start);
     st.stats.startAt += dur; st.turnStart = now;
-    for (const p of st.players) { if (p.oc && p.oc.st === 'win') p.oc.dl += dur; if (p.choice) p.choice.dl += dur; }
+    for (const p of st.players) { if (p.oc && p.oc.st === 'win') p.oc.dl += dur; if (p.choice) p.choice.dl += dur; if (p.augOffers && p.augOffers[0]) p.augOffers[0].dl += dur; }
     st.phase = null; st.ver++;
     ev.push({ t: 'augPhaseEnd' });
   }
@@ -376,10 +376,8 @@
       const id = st.draw.pop();
       if (CARDS[id].aug) {
         st.removed.push(id); augHit++;
-        const aid = rollAug(st, p, augCardGrade(st), []);
-        ev.push({ t: 'augCard', pid: p.id, card: id, aug: aid });
-        if (aid === 'greedy') { grantAug(st, p, rollAug(st, p, 'P', ['greedy']), ev, now, 'card'); grantAug(st, p, rollAug(st, p, 'P', ['greedy']), ev, now, 'card'); }
-        else grantAug(st, p, aid, ev, now, 'card');
+        ev.push({ t: 'augCard', pid: p.id, card: id });
+        offerAug(st, p, now, ev);
         if (stopOnAug) break;
         continue;
       }
@@ -388,6 +386,26 @@
     p.drawn = (p.drawn || 0) + got.length; if (p.hand.length > (p.maxHand || 0)) p.maxHand = p.hand.length;
     if (augHit) p.augCards = (p.augCards || 0) + augHit;
     return { got, augHit };
+  }
+  /* 증강 카드: 뽑은 사람만 새로고침 없는 3택1 (판은 안 멈춤, 15초 지나면 무작위) */
+  const OFFER_SEC = 15;
+  function offerAug(st, p, now, ev) {
+    const offers = [], grades = [];
+    for (let i = 0; i < 3; i++) { const g = augCardGrade(st); grades.push(g); offers.push(rollAug(st, p, g, offers)); }
+    p.augOffers = p.augOffers || [];
+    p.augOffers.push({ id: ++st.seq, offers, grades, dl: p.augOffers.length ? 0 : now + OFFER_SEC * 1000 });
+    ev.push({ t: 'augOffer', pid: p.id });
+  }
+  function pickOffer(st, p, idx, now, ev) {
+    const o = p.augOffers[0];
+    const id = o.offers[idx];
+    p.augOffers.shift();
+    if (p.augOffers.length) p.augOffers[0].dl = now + OFFER_SEC * 1000;
+    if (id === 'greedy') {
+      ev.push({ t: 'augGain', pid: p.id, id: 'greedy', src: 'card' });
+      st.stats.augUses.greedy = (st.stats.augUses.greedy || 0) + 1;
+      o.offers.forEach((x, k) => { if (k !== idx) grantAug(st, p, x, ev, now, 'greedy'); });
+    } else grantAug(st, p, id, ev, now, 'card');
   }
   function toDiscardBottom(st, ids) { for (const id of ids) st.discard.unshift(id); }
   function removeFromHand(p, ids) {
@@ -502,7 +520,7 @@
     if (!p || !a) return fail('잘못된 요청');
     const cfg = st.cfg;
     const myTurn = st.cur === pid && p.status === 'playing';
-    if (st.phase && ['augPick', 'augReroll', 'choose', 'declare'].indexOf(a.t) < 0) return fail('증강을 고르는 중입니다');
+    if (st.phase && ['augPick', 'augReroll', 'choose', 'declare', 'augCardPick'].indexOf(a.t) < 0) return fail('증강을 고르는 중입니다');
     switch (a.t) {
       case 'play': {
         if (!myTurn) return fail('차례가 아닙니다');
@@ -606,7 +624,7 @@
         const d = drawCards(st, p, n, ev, now, !attacked);
         if (attacked) p.recvAtk = (p.recvAtk || 0) + d.got.length;
         st.stats.draws++;
-        ev.push({ t: 'draw', pid, n: d.got.length, want: attacked ? n : 1, cards: d.got, attacked, auto: !!a.auto, reduced: attacked && n < want ? want - n : 0 });
+        ev.push({ t: 'draw', pid, n: d.got.length, want: attacked ? n : 1, cards: d.got, attacked, auto: !!a.auto, reduced: attacked && n < want ? want - n : 0, aug: d.augHit });
         if (d.got.length === 0 && !d.augHit) st.idle++; else st.idle = 0;
         settleHand(st, p, ev, now);
         if (checkOver(st, ev, now)) return { ok: true, ev };
@@ -681,6 +699,12 @@
         } else grantAug(st, p, id, ev, now, 'pick');
         ev.push({ t: 'augPicked', pid });
         if (Object.keys(ph.done).every(k => ph.done[k])) endPhase(st, now, ev);
+        return { ok: true, ev };
+      }
+      case 'augCardPick': {
+        if (!p.augOffers || !p.augOffers.length) return fail('고를 증강이 없습니다');
+        const i = a.idx | 0; if (i < 0 || i > 2) return fail('잘못된 선택');
+        pickOffer(st, p, i, now, ev);
         return { ok: true, ev };
       }
       case 'augReroll': {
@@ -902,6 +926,11 @@
     }
     for (const p of st.players) {
       if (p.oc && p.oc.st === 'win' && now >= p.oc.dl) { p.oc.st = 'vul'; ev.push({ t: 'oneVul', pid: p.id }); }
+      if (p.augOffers && p.augOffers.length && now >= p.augOffers[0].dl) {
+        const r = act(st, p.id, { t: 'augCardPick', idx: Math.floor(rand(st) * 3), auto: true }, now);
+        for (const e of r.ev) ev.push(e);
+        if (st.over) return ev;
+      }
       if (p.choice && now >= p.choice.dl) {
         const pool = p.hand.slice(); shuffle(st, pool);
         const r = act(st, p.id, { t: 'choose', cards: pool.slice(0, p.choice.n), auto: true }, now);
@@ -931,12 +960,13 @@
       stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver, extraDecks: st.extraDecks || 0,
       lastAttacker: st.lastAttacker, seal: st.seal ? Object.assign({}, st.seal) : null, augRounds: st.augRounds,
       mods: me ? modsFor(st, me) : {}, choice: me && me.choice ? Object.assign({}, me.choice) : null,
+      augOffer: me && me.augOffers && me.augOffers.length ? JSON.parse(JSON.stringify(me.augOffers[0])) : null, augOfferMore: me && me.augOffers ? Math.max(0, me.augOffers.length - 1) : 0,
       phase: ph ? { no: ph.no, start: ph.start, grades: ph.grades[pid] ? ph.grades[pid].slice() : null, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,
         rerolled: ph.rerolled[pid] ? ph.rerolled[pid].slice() : null, done: Object.assign({}, ph.done) } : null,
       players: st.players.map(p => ({
         id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, count: p.hand.length,
         status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl } : null,
-        augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away,
+        augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away, picking: !!((p.augOffers && p.augOffers.length) || p.picking),
         s: { played: p.played || 0, drawn: p.drawn || 0, recvAtk: p.recvAtk || 0, dealtAtk: p.dealtAtk || 0, maxHand: p.maxHand || 0, augCards: p.augCards || 0, augUsed: p.augUsed || 0, called: p.called || 0 }
       }))
     };
@@ -1090,6 +1120,12 @@
     }
     return out;
   }
+  function aiPickOffer(view, rnd) {
+    const o = view.augOffer; if (!o) return null;
+    let hi = 0, best = -1;
+    o.offers.forEach((id, i) => { const v = AUGS[id].v + rnd() * 2; if (v > best) { best = v; hi = i; } });
+    return { t: 'augCardPick', idx: hi };
+  }
   function aiChooseCards(view) {
     return junkOrder(view.cfg, view.hand).slice(0, view.choice ? view.choice.n : 1);
   }
@@ -1134,6 +1170,7 @@
       }
       for (const p of st.players) {
         if (p.isAI && p.choice) this.add(now + this.range([500, 1200]), 'choose', p.choice.id, p.id, { cid: p.choice.id });
+        if (p.isAI && p.augOffers && p.augOffers.length) this.add(now + this.range([700, 1600]), 'offer', p.augOffers[0].id, p.id, { oid: p.augOffers[0].id });
         if (p.isAI && p.oc && p.oc.st === 'win') {
           if (this.rng() > this.o.aiMiss) this.add(now + this.range([250, 1800]), 'decl', p.oc.id, p.id);
           else this.seen.add('decl:' + p.oc.id);
@@ -1158,6 +1195,11 @@
           const a = aiPickAug(viewFor(st, t.pid), () => this.rng());
           const res = a ? this.act(t.pid, a, now) : null;
           if (res && !res.ok) { this.errors.push('AI 증강 선택 오류: ' + res.err); this.act(t.pid, { t: 'augPick', idx: 0 }, now); }
+        } else if (t.kind === 'offer') {
+          const p = st.players[t.pid];
+          if (!p.augOffers || !p.augOffers.length || p.augOffers[0].id !== t.oid) continue;
+          const res = this.act(t.pid, aiPickOffer(viewFor(st, t.pid), () => this.rng()), now);
+          if (!res.ok) this.errors.push('AI 증강 카드 선택 오류: ' + res.err);
         } else if (t.kind === 'choose') {
           const p = st.players[t.pid];
           if (!p.choice || p.choice.id !== t.cid) continue;
@@ -1192,6 +1234,6 @@
   root.OneCard = {
     SUITS, SUIT_SYM, SUIT_NAME, RANK_LBL, CARDS, BJ, CJ, AUGC, PERSONA, DEFAULT_CFG, AUGS, AUG_POOL, GRADE_NAME,
     cardName, isAttack, attackVal, attackValP, isSpecial, isDefense, canPlay, ctxFor, legalCards, activeCount, nextIdx, multiOk,
-    createGame, act, tick, viewFor, checkCards, aiChoose, aiPickAug, Table, simulate, makeRng, has, augAvail, augOf
+    createGame, act, tick, viewFor, checkCards, aiChoose, aiPickAug, aiPickOffer, Table, simulate, makeRng, has, augAvail, augOf
   };
 })(typeof window !== 'undefined' ? window : globalThis);

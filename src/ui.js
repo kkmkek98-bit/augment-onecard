@@ -394,7 +394,7 @@
       const tg = el.querySelector('.tag'); const tgt = p.away ? '🔌 끊김 · AI 대신' : p.isAI ? 'AI · ' + E.PERSONA[p.persona] : '사람'; if (tg.textContent !== tgt) { tg.textContent = tgt; tg.className = 'tag ' + (p.away ? 'away' : p.isAI ? p.persona : 'me'); }
       el.querySelector('.sAugs').innerHTML = p.augs.map(a => `<span class="g-${E.AUGS[a.id].g}${E.AUGS[a.id].kind === 'active' && a.uses <= 0 ? ' u' : ''}" title="${E.AUGS[a.id].name} — ${E.AUGS[a.id].desc}">${AUG_ICON[a.id] || '✨'}</span>`).join('');
       el.classList.toggle('pick', !!(mode && mode.kind === 'target' && p.status === 'playing'));
-      el.querySelector('.ocw').innerHTML = p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : '') : '';
+      el.querySelector('.ocw').innerHTML = p.picking ? '<div class="ocdot" style="background:#7048e8">🎴 증강 고르는 중</div>' : p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : '') : '';
     });
     $('#meBox').classList.toggle('cur', myTurn);
     $('#meBox .sub').textContent = myP.status === 'done' ? `${myP.place}등!` : myP.status === 'bankrupt' ? '파산' : `손패 ${dealing ? 0 : myP.count}장`;
@@ -565,6 +565,7 @@
       $('#clockS').innerHTML = er || '시간 제한 없음';
     }
     if (st.phase) { const bar = document.querySelector('#augPick .apTimer i'); if (bar) bar.style.width = Math.max(0, (st.phase.dl - now) / (st.cfg.augPickSec * 10)) + '%'; }
+    else if (st.players[me].augOffers && st.players[me].augOffers.length) { const bar = document.querySelector('#augPick .apTimer i'); if (bar) bar.style.width = Math.max(0, (st.players[me].augOffers[0].dl - now) / 150) + '%'; }
     if (st.players[me].choice && mode && mode.kind === 'choice') { const t = $('#modeBar .cd'); if (t) t.textContent = Math.max(0, Math.ceil((st.players[me].choice.dl - now) / 1000)) + '초'; }
     if (p.oc && p.oc.st === 'win') $('#btnOne').textContent = `원카드! ${Math.max(0, (p.oc.dl - now) / 1000).toFixed(1)}`;
   }
@@ -692,7 +693,7 @@
           if (e.negated) { banner(`✨ ${p.name} 공격 무효!`, '#d0bfff'); log(`${nm(e.pid)} 공격 무효!`, 'hot'); break; }
           if (e.attacked && e.n >= 5) { shake(e.n >= 10 ? 2 : 1); SFX.hit(e.n); if (e.pid === me) flashRed(); }
           if (e.attacked) { log(`${nm(e.pid)} ${e.by != null ? '' : '공격 '}<b style="color:#e03131">${e.n}장</b> 받음${e.n < e.want ? ` (더미 부족, ${e.want}장 중)` : ''}`, 'hot'); banner(`${p.name} +${e.n}장!`, '#ff8787'); }
-          else log(`${nm(e.pid)} ${e.n ? '1장 뽑음' : '뽑을 카드 없음'}${e.auto ? ' (시간 초과)' : ''}`, e.auto ? 'sys' : '');
+          else if (!(e.aug && !e.n)) log(`${nm(e.pid)} ${e.n ? '1장 뽑음' : '뽑을 카드 없음'}${e.auto ? ' (시간 초과)' : ''}`, e.auto ? 'sys' : '');
           break;
         }
         case 'attack': {
@@ -743,7 +744,8 @@
           break;
         }
         case 'augPicked': if (e.pid === me) SFX.click(); break;
-        case 'augCard': banner('🎴 증강 카드!', '#d0bfff'); SFX.augPhase(); break;
+        case 'augCard': banner(`🎴 ${p.name} 증강 카드!`, '#d0bfff'); SFX.augPhase(); log(`🎴 ${nm(e.pid)} 증강 카드를 뽑았다! 3개 중 하나를 고르는 중`, 'hot'); break;
+        case 'augOffer': break;
         case 'augUse': {
           const A = E.AUGS[e.id];
           let sub = '';
@@ -833,6 +835,7 @@
   function renderPick(v) {
     const box = $('#augPick');
     const ph = v.phase;
+    if (!ph && v.augOffer && !dealing && !BOT) { renderOffer(v, box); return; }
     if (!ph || dealing) { box.classList.add('hidden'); box.innerHTML = ''; box.dataset.key = ''; return; }
     box.classList.remove('hidden');
     const mineDone = !ph.offers || ph.done[me];
@@ -856,6 +859,18 @@
     box.querySelectorAll('[data-rr]').forEach(b => b.onclick = ev => { ev.stopPropagation(); SFX.shuffle(); send({ t: 'augReroll', idx: +b.dataset.rr }); });
   }
 
+  // 증강 카드를 뽑았을 때: 나만 보는 새로고침 없는 3택1 (판은 계속 진행)
+  function renderOffer(v, box) {
+    const o = v.augOffer;
+    const key = 'offer|' + o.id;
+    box.classList.remove('hidden');
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const gsum = o.grades.map(g => `<span class="gtag g-${g}" style="font-size:18px;vertical-align:middle">${E.GRADE_NAME[g]}</span>`).join(' ');
+    box.innerHTML = `<div><div class="apT">🎴 증강 카드! ${gsum}</div><div class="apWait" style="text-align:center;font-size:18px">하나 고르세요 (새로고침 없음)${v.augOfferMore ? ` · 남은 증강 카드 ${v.augOfferMore}장` : ''}</div><div class="apTimer"><i></i></div></div>
+      <div class="apCards">${o.offers.map((id, i) => { const A = E.AUGS[id]; return `<div class="apSlot in" style="animation-delay:${i * 90}ms"><div class="apCard g-${A.g}" data-i="${i}"><div class="apIcon">${AUG_ICON[id] || '✨'}</div><div class="apName">${A.name}</div><div class="apKind">${E.GRADE_NAME[A.g]} · ${kindLbl(id)}</div><div class="apDesc">${A.desc}</div><div class="apPick">👆 클릭해서 선택</div></div></div>`; }).join('')}</div>`;
+    box.querySelectorAll('.apCard').forEach(c => c.onclick = () => { SFX.click(); send({ t: 'augCardPick', idx: +c.dataset.i }); });
+  }
   /* 증강 사용 흐름: 대상/카드 고르기 */
   const MODE_TXT = {
     swap1: '버릴 카드 1장을 고르세요', pickpocket: '대신 줄 카드 1장을 고르세요', blackhole: '더미에 넣을 카드 3장을 고르세요',
@@ -1280,7 +1295,8 @@
           oc: p.oc ? { st: p.oc.st, dl: t(p.oc.dl), id: 0 } : null,
           augs: p.augs.map(a => ({ id: a.id, uses: a.uses })), extra: p.extra,
           played: p.s.played, drawn: p.s.drawn, recvAtk: p.s.recvAtk, dealtAtk: p.s.dealtAtk, maxHand: p.s.maxHand, augCards: p.s.augCards, augUsed: p.s.augUsed, called: p.s.called,
-          choice: p.id === me2 && v.choice ? Object.assign({}, v.choice, { dl: t(v.choice.dl) }) : null
+          choice: p.id === me2 && v.choice ? Object.assign({}, v.choice, { dl: t(v.choice.dl) }) : null, picking: p.picking,
+          augOffers: p.id === me2 && v.augOffer ? [Object.assign({}, v.augOffer, { dl: t(v.augOffer.dl) })].concat(new Array(v.augOfferMore || 0).fill({ id: -1, offers: [], grades: [], dl: 0 })) : []
         })),
         draw: new Array(v.drawCount).fill(-1), discard, removed: [], eff: v.eff, attack: v.attack, dir: v.dir, cur: v.cur,
         turnId: v.turnId, turnStart: t(v.turnStart), over: v.over, ranks: v.ranks, deckSize: v.deckSize, ver: v.ver,
@@ -1300,6 +1316,7 @@
       const v = E.viewFor(st, me);
       let a = null;
       if (v.phase && v.phase.offers && !v.phase.done[me]) a = E.aiPickAug(v, Math.random);
+      else if (v.augOffer) a = E.aiPickOffer(v, Math.random);
       else if (v.choice) a = { t: 'choose', cards: v.hand.slice(0, v.choice.n) };
       else if (v.players[me].oc && v.players[me].oc.st === 'win') a = { t: 'declare' };
       else if (!v.phase && v.cur === me && v.players[me].status === 'playing') a = E.aiChoose(v, Math.random);
