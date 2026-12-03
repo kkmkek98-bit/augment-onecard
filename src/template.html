@@ -235,14 +235,21 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 .apTimer{width:520px;height:16px;border:3px solid var(--navy);border-radius:10px;background:#fff;overflow:hidden;margin:6px auto 0}
 .apTimer i{display:block;height:100%;background:linear-gradient(90deg,#4dabf7,#845ef7);transition:width .1s linear}
 .apCards{display:flex;gap:26px}
-.apCard{width:270px;height:360px;border:5px solid var(--navy);border-radius:24px;box-shadow:0 8px 0 var(--navy);padding:18px 16px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;position:relative;transition:transform .15s}
-.apCard:hover{transform:translateY(-8px) rotate(-1deg)}
+.apSlot{display:flex;flex-direction:column;align-items:center;gap:14px}
+.apSlot.in{animation:apin .45s cubic-bezier(.2,1.5,.4,1) backwards}
+.apCard{width:270px;height:340px;border:5px solid var(--navy);border-radius:24px;box-shadow:0 8px 0 var(--navy);padding:18px 16px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;position:relative;transition:transform .15s}
+.apCard:hover{transform:translateY(-12px) scale(1.04);box-shadow:0 8px 0 var(--navy),0 0 0 6px #fff,0 0 36px 12px rgba(255,255,255,.55)}
+.apCard:active{transform:translateY(-4px) scale(.98)}
+.apCard .apPick{font-size:15px;font-weight:900;color:var(--navy);opacity:0;transition:opacity .15s}
+.apCard:hover .apPick{opacity:1}
+.apRR{width:220px;border:3px dashed #dee2e6;border-radius:14px;background:rgba(255,255,255,.12);color:#fff;font-family:inherit;font-size:16px;font-weight:900;padding:8px 10px;cursor:pointer;transition:background .15s,border-color .15s}
+.apRR small{font-size:12px;opacity:.85}
+.apRR:hover:not(:disabled){background:rgba(77,171,247,.35);border-color:#74c0fc;border-style:solid}
+.apRR:disabled{opacity:.4;cursor:default}
 .apCard .apIcon{font-size:66px;line-height:1.1;filter:drop-shadow(0 4px 0 rgba(0,0,0,.15))}
 .apCard .apName{font-size:27px;font-weight:900;color:var(--navy);text-align:center}
 .apCard .apKind{font-size:14px;font-weight:900;color:#fff;background:var(--navy);border-radius:10px;padding:2px 12px}
 .apCard .apDesc{font-size:17px;font-weight:800;color:#343a40;text-align:center;line-height:1.4;flex:1;display:flex;align-items:center;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;width:100%;justify-content:center}
-.apCard .jelly{font-size:14px;padding:5px 12px}
-.apCard.in{animation:apin .45s cubic-bezier(.2,1.5,.4,1) backwards}
 @keyframes apin{from{transform:translateY(60px) scale(.6) rotate(8deg);opacity:0}}
 .apWho{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:1000px}
 .apWho span{background:#fff;border:3px solid var(--navy);border-radius:12px;padding:2px 10px 2px 4px;font-size:15px;font-weight:900;color:var(--navy);display:flex;align-items:center;gap:6px}

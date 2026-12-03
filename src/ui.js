@@ -826,7 +826,7 @@
   function renderPick(v) {
     const box = $('#augPick');
     const ph = v.phase;
-    if (!ph) { box.classList.add('hidden'); box.innerHTML = ''; box.dataset.key = ''; return; }
+    if (!ph || dealing) { box.classList.add('hidden'); box.innerHTML = ''; box.dataset.key = ''; return; }
     box.classList.remove('hidden');
     const mineDone = !ph.offers || ph.done[me];
     const key = [ph.no, mineDone, (ph.offers || []).join(), (ph.rerolled || []).join(), Object.values(ph.done).join()].join('|');
@@ -842,7 +842,7 @@
       const mine = v.players[me].augs;
       body = `<div class="apWait">${ph.offers ? '선택 완료! 다른 사람을 기다리는 중…' : '관전 중 — 다른 사람이 증강을 고르는 중…'}</div>` + (mine.length ? `<div class="apWho">${mine.map(a => `<span class="g-${E.AUGS[a.id].g}">${AUG_ICON[a.id] || ''} ${E.AUGS[a.id].name}</span>`).join('')}</div>` : '');
     } else {
-      body = `<div class="apCards">${ph.offers.map((id, i) => { const A = E.AUGS[id]; return `<div class="apCard g-${A.g}${firstShow ? ' in' : ''}" data-i="${i}" style="animation-delay:${i * 90}ms"><div class="apIcon">${AUG_ICON[id] || '✨'}</div><div class="apName">${A.name}</div><div class="apKind">${E.GRADE_NAME[A.g]} · ${kindLbl(id)}</div><div class="apDesc">${A.desc}</div><button class="jelly sm w" data-rr="${i}" ${ph.rerolled[i] || BOT ? 'disabled' : ''}>🔄 ${ph.rerolled[i] ? '새로고침 끝' : '새로고침 (' + E.GRADE_NAME[A.g] + ')'}</button></div>`; }).join('')}</div>`;
+      body = `<div class="apCards">${ph.offers.map((id, i) => { const A = E.AUGS[id]; return `<div class="apSlot${firstShow ? ' in' : ''}" style="animation-delay:${i * 90}ms"><div class="apCard g-${A.g}" data-i="${i}"><div class="apIcon">${AUG_ICON[id] || '✨'}</div><div class="apName">${A.name}</div><div class="apKind">${E.GRADE_NAME[A.g]} · ${kindLbl(id)}</div><div class="apDesc">${A.desc}</div><div class="apPick">👆 클릭해서 선택</div></div><button class="apRR" data-rr="${i}" ${ph.rerolled[i] || BOT ? 'disabled' : ''}>🔄 ${ph.rerolled[i] ? '새로고침 끝' : '새로고침 <small>(' + E.GRADE_NAME[A.g] + ' 안에서)</small>'}</button></div>`; }).join('')}</div>`;
     }
     box.innerHTML = head + body + `<div class="apWho">${who}</div>`;
     box.querySelectorAll('.apCard').forEach(c => c.onclick = ev => { if (BOT || ev.target.closest('[data-rr]')) return; SFX.click(); send({ t: 'augPick', idx: +c.dataset.i }); });
