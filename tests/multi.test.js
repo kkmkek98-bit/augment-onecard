@@ -22,7 +22,9 @@ let fails = 0; const ok = (n, c, extra) => { console.log((c ? '  ✓ ' : '  ✗ 
   }
   const hctx = await b.newContext(), c1ctx = await b.newContext(), c2ctx = await b.newContext();
   const host = await mkPage(hctx, '방장', { timeLimit: 8, endAtRemain: 0 });
-  await host.goto(file + '?' + Q);
+  await host.goto(file + '?' + Q.replace('&fast=1', ''));
+  await host.evaluate(() => { localStorage.setItem('aoc_fast', 'false'); localStorage.setItem('aoc_roomTotal', '6'); });
+  await host.goto(file + '?' + Q.replace('&fast=1', ''));
   await host.click('#btnHost'); await host.waitForTimeout(1500);
   const code = (await host.textContent('#rCode')).trim();
   ok('방 만들기 → 방 코드', /^[A-Z0-9]{5}$/.test(code), code);
@@ -41,11 +43,11 @@ let fails = 0; const ok = (n, c, extra) => { console.log((c ? '  ✓ ' : '  ✗ 
   await c1.fill('#rChatIn', '안녕하세요!'); await c1.press('#rChatIn', 'Enter'); await host.waitForTimeout(800);
   ok('채팅: 방장·다른 참가자에게 전달', (await host.textContent('#rChat')).includes('안녕하세요!') && (await c2.textContent('#rChat')).includes('안녕하세요!'));
   await host.screenshot({ path: 'shots/multi_room.png' });
-  // 시작 (총 4명 = 사람 3 + AI 1)
+  // 시작 (총 6명 = 사람 3 + AI 3)
   await host.click('#rStart'); await host.waitForTimeout(6000);
   ok('모두 게임 화면', await host.isVisible('#game') && await c1.isVisible('#game') && await c2.isVisible('#game'));
   const info = await host.evaluate(() => ({ n: __aoc.st.players.length, humans: __aoc.st.players.filter(p => !p.isAI || p.name === '방장').length, pids: __aoc.net.members.map(m => m.pid) }));
-  ok('사람 3 + AI 1', info.n === 4, JSON.stringify(info));
+  ok('사람 3 + AI 3', info.n === 6, JSON.stringify(info));
   await c1.screenshot({ path: 'shots/multi_client.png' });
   // 진행 중 손패 일치 (참가자 화면의 내 손패 = 방장 상태)
   await host.waitForTimeout(4000);

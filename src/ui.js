@@ -25,10 +25,12 @@
   if (params.get('fast') === '1') S.fast = true;
   if (params.get('first') === '1') S.cfg.endOnFirst = true;
 
+  let lastTick = -1;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = '증강 원카드'; });
   let st = null, table = null, me = 0, loopId = 0, dealing = false, scale = 1, resultShown = false, warned1 = false;
   const handEls = new Map();
   const seatEls = [];
-  window.__aoc = { get st() { return st; }, get table() { return table; }, get me() { return me; }, get net() { return NET; }, errors: [], startGame: () => startGame(), render: () => render() };
+  window.__aoc = { get st() { return st; }, get table() { return table; }, get me() { return me; }, get net() { return NET; }, errors: [], startGame: () => startGame(), render: () => render(), ev: evs => onEvents(evs) };
   window.addEventListener('error', e => window.__aoc.errors.push(String(e.message)));
 
   /* ---------------- 화면 맞춤 ---------------- */
@@ -73,9 +75,16 @@
     one() { this.tone(880, 0.12, 'triangle', 0.4); this.tone(1320, 0.22, 'triangle', 0.35, 0.1); },
     stamp() { this.tone(110, 0.25, 'sawtooth', 0.35, 0, 70); this.noise(0.12, 700, 0.8, 0.6); },
     turn() { this.tone(660, 0.09, 'sine', 0.25); this.tone(990, 0.12, 'sine', 0.2, 0.08); },
-    win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.35, i * 0.12)); this.tone(1047, 0.6, 'triangle', 0.3, 0.5); },
+    win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.35, i * 0.12)); [784, 1047, 1318].forEach(f => this.tone(f, 0.9, 'triangle', 0.22, 0.55)); for (let i = 0; i < 8; i++) this.noise(0.08, 6000, 1, 0.12, 0.6 + i * 0.07); },
     bad() { this.tone(300, 0.3, 'sawtooth', 0.25, 0, 120); },
     click() { this.tone(620, 0.05, 'sine', 0.2); },
+    skip() { this.noise(0.18, 3200, 0.6, 0.35); this.tone(880, 0.12, 'sine', 0.2, 0.02, 1400); },
+    reverse() { this.tone(500, 0.25, 'triangle', 0.25, 0, 900); this.tone(900, 0.25, 'triangle', 0.2, 0.12, 500); },
+    again() { this.tone(784, 0.1, 'square', 0.15); this.tone(1046, 0.16, 'square', 0.15, 0.09); },
+    seven() { [1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.18, i * 0.05)); },
+    block() { this.tone(1200, 0.06, 'square', 0.2); this.noise(0.25, 4500, 2, 0.35, 0.01); this.tone(600, 0.3, 'triangle', 0.2, 0.02, 450); },
+    tick(n) { this.tone(n <= 2 ? 1320 : 990, 0.06, 'square', 0.12); },
+    hit(n) { this.tone(70, 0.5, 'sawtooth', 0.35, 0, 35); this.noise(0.4, 250, 0.6, 0.6); if (n >= 12) this.noise(0.6, 120, 0.4, 0.6, 0.12); },
     aug(g) { const base = g === 'P' ? 523 : g === 'G' ? 440 : 392; [0, 4, 7, 12].forEach((k, i) => this.tone(base * Math.pow(2, k / 12), 0.18, 'triangle', 0.28, i * 0.06)); this.noise(0.3, 5000, 0.5, 0.15, 0.05); },
     augPhase() { [0, 7, 12, 16, 19].forEach((k, i) => this.tone(392 * Math.pow(2, k / 12), 0.22, 'sine', 0.25, i * 0.07)); }
   };
@@ -534,6 +543,8 @@
       tw.classList.remove('hidden'); tw.classList.toggle('low', left < 8000);
       tw.firstChild.style.width = (left / (tsec * 10)) + '%';
       tw.title = Math.ceil(left / 1000) + '초';
+      const sLeft = Math.ceil(left / 1000);
+      if (sLeft <= 5 && sLeft > 0 && sLeft !== lastTick) { lastTick = sLeft; SFX.tick(sLeft); tw.classList.remove('tick'); void tw.offsetWidth; tw.classList.add('tick'); }
     } else tw.classList.add('hidden');
     // 남은 시간
     const tl = st.cfg.timeLimit, cb = $('#clockBox');
@@ -565,6 +576,22 @@
     box.appendChild(d);
     setTimeout(nextBanner, banners.length > 2 ? 380 : 650);
     setTimeout(() => d.remove(), 1300);
+  }
+  function shake(level) {
+    const ta = $('#tableArea'); const c = level >= 2 ? 'shake2' : 'shake1';
+    ta.classList.remove('shake1', 'shake2'); void ta.offsetWidth; ta.classList.add(c);
+    setTimeout(() => ta.classList.remove(c), 600);
+  }
+  function flashRed() { const f = document.createElement('div'); f.className = 'flash'; $('#tableArea').appendChild(f); setTimeout(() => f.remove(), 550); }
+  function confetti() {
+    const cols = ['#ff6b6b', '#ffd43b', '#51cf66', '#4dabf7', '#cc5de8', '#ff922b'];
+    for (let i = 0; i < 90; i++) {
+      const d = document.createElement('div'); d.className = 'confetti';
+      d.style.left = Math.random() * 1600 + 'px'; d.style.background = cols[i % cols.length];
+      d.style.animationDuration = (2.2 + Math.random() * 2.2) + 's'; d.style.animationDelay = (Math.random() * 0.8) + 's';
+      d.style.width = (8 + Math.random() * 8) + 'px';
+      root.appendChild(d); setTimeout(() => d.remove(), 5400);
+    }
   }
   function seatBubble(pid, text) {
     const el = seatEls[pid]; if (!el) return;
@@ -659,23 +686,28 @@
           }
           SFX.draw(e.n);
           if (e.negated) { banner(`✨ ${p.name} 공격 무효!`, '#d0bfff'); log(`${nm(e.pid)} 공격 무효!`, 'hot'); break; }
+          if (e.attacked && e.n >= 5) { shake(e.n >= 10 ? 2 : 1); SFX.hit(e.n); if (e.pid === me) flashRed(); }
           if (e.attacked) { log(`${nm(e.pid)} ${e.by != null ? '' : '공격 '}<b style="color:#e03131">${e.n}장</b> 받음${e.n < e.want ? ` (더미 부족, ${e.want}장 중)` : ''}`, 'hot'); banner(`${p.name} +${e.n}장!`, '#ff8787'); }
           else log(`${nm(e.pid)} ${e.n ? '1장 뽑음' : '뽑을 카드 없음'}${e.auto ? ' (시간 초과)' : ''}`, e.auto ? 'sys' : '');
           break;
         }
         case 'attack': {
-          const ab = $('#attackBig'); ab.classList.remove('pop'); void ab.offsetWidth; ab.classList.add('pop');
+          const ab = $('#attackBig'); ab.classList.remove('apop'); void ab.offsetWidth; ab.classList.add('apop');
+          const prev = e.total - e.add;
+          ab.querySelector('.tr').textContent = prev > 0 ? `+${prev} →` : '';
+          ab.classList.toggle('big', e.total >= 7 && e.total < 12); ab.classList.toggle('huge', e.total >= 12);
+          if (e.total >= 12) { shake(2); flashRed(); } else if (e.total >= 7) shake(1);
           SFX.attack(e.total); break;
         }
-        case 'block': banner('🛡 방어!', '#74c0fc'); log(`${nm(e.pid)} 3으로 공격 ${e.amount}장 방어!`, 'hot'); break;
-        case 'skip': banner(`⏭ ${st.players[e.target].name} 건너뛰기!`); log(`${nm(e.target)} 건너뜀`, 'sys'); break;
-        case 'reverse': banner(e.dir > 0 ? '⟳ 방향 반대!' : '⟲ 방향 반대!'); log('진행 방향 반대', 'sys'); break;
-        case 'again': banner(e.aug ? `🎴 ${p.name} 이어서 한 번 더!` : `🔁 ${p.name} 한 번 더!`); break;
-        case 'suit': banner(`${E.SUIT_SYM[e.suit]} ${E.SUIT_NAME[e.suit]}로 변경!`, e.suit === 'H' || e.suit === 'D' ? '#ff8787' : '#fff'); break;
+        case 'block': banner('🛡 방어!', '#74c0fc'); SFX.block(); log(`${nm(e.pid)} 3으로 공격 ${e.amount}장 방어!`, 'hot'); break;
+        case 'skip': banner(`⏭ ${st.players[e.target].name} 건너뛰기!`); SFX.skip(); seatBubble(e.target, '😵 패스!'); log(`${nm(e.target)} 건너뜀`, 'sys'); break;
+        case 'reverse': banner(e.dir > 0 ? '⟳ 방향 반대!' : '⟲ 방향 반대!'); SFX.reverse(); $('#dirRing').animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-50%) scale(1.15)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 500 }); log('진행 방향 반대', 'sys'); break;
+        case 'again': SFX.again(); banner(e.aug ? `🎴 ${p.name} 이어서 한 번 더!` : `🔁 ${p.name} 한 번 더!`); break;
+        case 'suit': SFX.seven(); banner(`${E.SUIT_SYM[e.suit]} ${E.SUIT_NAME[e.suit]}로 변경!`, e.suit === 'H' || e.suit === 'D' ? '#ff8787' : '#fff'); break;
         case 'oneCard': seatBubble(e.pid, '원카드!'); SFX.one(); log(`${nm(e.pid)} 원카드!`); break;
         case 'oneVul': log(`${nm(e.pid)} 원카드 선언을 놓쳤다!`, 'hot'); if (e.pid !== me) SFX.click(); break;
         case 'callout': {
-          seatStamp(e.target, '원카드 공격!'); seatBubble(e.pid, '원카드 공격!'); SFX.stamp();
+          seatStamp(e.target, '원카드 공격!'); seatBubble(e.pid, '원카드 공격!'); SFX.stamp(); if (e.target === me) { shake(1); flashRed(); }
           const from = centerOf($('#pileDraw'));
           if (e.target === me) e.cards.forEach((id, i) => { const el = handEls.get(id); if (el) flyIn(el, i * 90); });
           else for (let i = 0; i < e.n; i++) ghost(from, seatXY(e.target), { delay: i * 90 });
@@ -739,7 +771,7 @@
           log(`${nm(e.pid)} ${e.cards.map(cardLbl).join(' ')} 버림 (${{ light: '가벼운 손', seven: '무늬 마술사', magnet: '자석' }[e.kind] || ''})`);
           SFX.flip(); break;
         }
-        case 'turn': if (e.pid === me && !dealing) SFX.turn(); break;
+        case 'turn': if (e.pid === me && !dealing) { SFX.turn(); lastTick = -1; if (document.hidden) document.title = '🔔 내 차례! — 증강 원카드'; } break;
         case 'gameOver':
           log({ stalemate: '더 이상 진행할 수 없어 손패 수로 순위 결정', time: '⏱ 시간 종료! 남은 사람은 손패 적은 순', remain: `남은 사람 ${st.cfg.endAtRemain}명 — 손패 적은 순으로 순위 결정` }[e.reason] || '게임 종료!', 'hot');
           if (e.reason === 'time') banner('⏱ 시간 종료!', '#ffd43b');
@@ -1240,6 +1272,7 @@
           hand: p.id === me2 ? v.hand.slice() : new Array(p.count).fill(-1),
           oc: p.oc ? { st: p.oc.st, dl: t(p.oc.dl), id: 0 } : null,
           augs: p.augs.map(a => ({ id: a.id, uses: a.uses })), extra: p.extra,
+          played: p.s.played, drawn: p.s.drawn, recvAtk: p.s.recvAtk, dealtAtk: p.s.dealtAtk, maxHand: p.s.maxHand, augCards: p.s.augCards, augUsed: p.s.augUsed, called: p.s.called,
           choice: p.id === me2 && v.choice ? Object.assign({}, v.choice, { dl: t(v.choice.dl) }) : null
         })),
         draw: new Array(v.drawCount).fill(-1), discard, removed: [], eff: v.eff, attack: v.attack, dir: v.dir, cur: v.cur,
@@ -1348,24 +1381,34 @@
     resultShown = true;
     const v = E.viewFor(st, me);
     const mins = Math.max(0, (st.stats.endAt - st.stats.startAt) / 60000);
-    const list = v.ranks.map(pid => {
+    const list = v.ranks.map((pid, k) => {
       const p = v.players[pid];
       const ex = p.status === 'bankrupt' ? '파산' : p.status === 'done' ? '완주' : `남은 손패 ${p.count}장`;
-      return `<div class="rk ${p.place === 1 ? 'p1' : ''}"><span class="pl">${p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : p.place + '등'}</span><i style="background:${p.color}">${pid + 1}</i><span class="nm">${esc(p.name)}${pid === me ? ' (나)' : ''} <span style="font-size:15px">${p.augs.map(a => AUG_ICON[a.id] || '').join('')}</span></span><span class="ex">${ex}</span></div>`;
+      return `<div class="rk ${p.place === 1 ? 'p1' : ''}" style="animation-delay:${0.25 + k * 0.08}s"><span class="pl">${p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : p.place + '등'}</span><i style="background:${p.color}">${pid + 1}</i><span class="nm">${esc(p.name)}${pid === me ? ' (나)' : ''} <span style="font-size:15px">${p.augs.map(a => AUG_ICON[a.id] || '').join('')}</span></span><span class="st2">낸 카드 ${p.s.played} · 받은 공격 ${p.s.recvAtk} · 준 공격 ${p.s.dealtAtk}</span><span class="ex">${ex}</span></div>`;
     }).join('');
+    // 웃고 넘길 칭호 (운 나쁜 사람에게도 하나씩)
+    const award = (icon, title, key, unit, min) => {
+      const ps = v.players.slice().sort((a, b) => b.s[key] - a.s[key]);
+      const top = ps[0]; if (!top || top.s[key] < (min || 1)) return '';
+      return `<div class="aw"><span class="ai">${icon}</span><div><b>${title}</b><span><i style="background:${top.color}">${top.id + 1}</i>${esc(top.name)} · ${top.s[key]}${unit}</span></div></div>`;
+    };
+    const awards = [award('💣', '폭격기', 'dealtAtk', '장 공격', 4), award('😭', '불운상', 'recvAtk', '장 받음', 4), award('🎒', '짐꾼', 'maxHand', '장까지 쌓음', 10),
+      award('🍀', '행운아', 'augCards', '장 증강 카드', 1), award('✨', '증강 장인', 'augUsed', '회 발동', 2), award('👀', '매의 눈', 'called', '회 원카드 공격', 1)].join('');
     const ma = st.stats.maxAttack ? `+${st.stats.maxAttack} (${esc(st.players[st.stats.maxAttackBy].name)})` : '없음';
     const myPlace = v.players[me].place;
     const mu = Object.entries(st.stats.augUses).sort((a, b) => b[1] - a[1])[0];
     const mvp = mu ? `${AUG_ICON[mu[0]] || '✨'} ${E.AUGS[mu[0]].name} (${mu[1]}회)` : '없음';
     $('#resCard').innerHTML = `<h1>${myPlace === 1 ? '🎉 승리!' : '게임 종료'}</h1><div class="note">내 순위: ${myPlace}등 · 진행 ${mins.toFixed(1)}분 · ${st.stats.turns}턴</div>
       <div id="resList">${list}</div>
+      ${awards ? `<div id="awards">${awards}</div>` : ''}
       <div id="resHi"><div class="hi"><b>💥 가장 큰 공격</b><span>${ma}</span></div><div class="hi"><b>📣 원카드 공격</b><span>${st.stats.callouts}회</span></div><div class="hi"><b>✨ MVP 증강</b><span>${mvp}</span></div></div>
       <div class="mrow">${NET.role === 'solo' ? '<button class="jelly w" id="rLobby">로비로</button><button class="jelly g" id="rAgain">▶ 다시 하기</button>' : NET.role === 'host' ? '<button class="jelly w" id="rRoom">🏠 방으로</button><button class="jelly g" id="rAgain">▶ 같은 멤버로 다시 하기</button>' : '<button class="jelly w" id="rRoom">🏠 방으로</button><span class="note">방장이 다시 시작하면 바로 들어가요</span>'}</div>`;
     $('#result').classList.remove('hidden');
     if ($('#rLobby')) $('#rLobby').onclick = toLobby;
     if ($('#rRoom')) $('#rRoom').onclick = () => { stopGame(); NET.toRoom(); };
     if ($('#rAgain')) $('#rAgain').onclick = () => { $('#result').classList.add('hidden'); if (NET.role === 'host') NET.hostStart(); else startGame(); };
-    if (myPlace === 1) SFX.win();
+    if (myPlace === 1) SFX.win(); else SFX.one();
+    confetti();
   }
 
   if (params.get('room')) NET.showJoin(params.get('room').toUpperCase());

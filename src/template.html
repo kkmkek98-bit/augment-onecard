@@ -74,10 +74,12 @@ button{font-family:inherit}
 #effChip{position:absolute;left:615px;top:500px;transform:translate(-50%,-50%);background:#fff;border:var(--line);border-radius:16px;padding:4px 16px;font-size:20px;font-weight:900;color:var(--navy);box-shadow:0 4px 0 var(--navy);white-space:nowrap;display:flex;gap:8px;align-items:center}
 #effChip .sym{font-size:28px;line-height:1}
 #effChip .sym.red{color:#d6303a}
-#attackBig{position:absolute;left:615px;top:235px;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
-#attackBig .n{font-size:92px;font-weight:900;color:#ff4d4d;line-height:1;-webkit-text-stroke:5px var(--navy);paint-order:stroke fill;text-shadow:0 6px 0 var(--navy),0 0 30px rgba(255,80,80,.7)}
+#attackBig{position:absolute;left:615px;top:212px;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
+#attackBig .row{display:flex;align-items:center;justify-content:center;gap:6px}
+#attackBig .n{display:inline-block;font-size:84px;font-weight:900;color:#ff4d4d;line-height:1;-webkit-text-stroke:5px var(--navy);paint-order:stroke fill;text-shadow:0 6px 0 var(--navy)}
 #attackBig .l{font-size:18px;font-weight:900;color:#fff;background:var(--red);border:3px solid var(--navy);border-radius:12px;padding:2px 12px;display:inline-block;margin-top:2px}
-#attackBig.pop .n{animation:atkpop .45s cubic-bezier(.2,1.6,.4,1)}
+#attackBig.apop .n{animation:atkpop .45s cubic-bezier(.2,1.6,.4,1)}
+#attackBig.apop .l{animation:atkpop .45s cubic-bezier(.2,1.6,.4,1) .05s backwards}
 @keyframes atkpop{0%{transform:scale(.4)}100%{transform:scale(1)}}
 #banner{position:absolute;left:615px;top:600px;transform:translate(-50%,-50%);pointer-events:none;z-index:40}
 .bn{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font-size:40px;font-weight:900;color:#fff;-webkit-text-stroke:4px var(--navy);paint-order:stroke fill;text-shadow:0 5px 0 var(--navy);animation:bn 1.3s ease forwards}
@@ -105,7 +107,7 @@ button{font-family:inherit}
 .seat .ocdot{position:absolute;left:-10px;top:-10px;background:#e8590c;color:#fff;border:3px solid var(--navy);border-radius:10px;font-size:12px;font-weight:900;padding:0 6px}
 /* ---------- 내 영역 ---------- */
 #myBar{position:absolute;left:20px;right:20px;top:742px;height:58px;display:flex;align-items:center;gap:12px}
-#meBox{display:flex;align-items:center;gap:10px;background:#fff;border:var(--line);border-radius:16px;padding:6px 14px 6px 8px;box-shadow:0 4px 0 var(--navy);min-width:250px;transition:box-shadow .3s}
+#meBox{position:relative;display:flex;align-items:center;gap:10px;background:#fff;border:var(--line);border-radius:16px;padding:6px 14px 6px 8px;box-shadow:0 4px 0 var(--navy);min-width:250px;transition:box-shadow .3s}
 #meBox.cur{box-shadow:0 4px 0 var(--navy),0 0 0 5px var(--gold),0 0 30px 8px rgba(255,212,59,.6)}
 #meBox .badge{width:40px;height:40px;border-radius:50%;border:3px solid var(--navy);color:#fff;font-weight:900;font-size:21px;display:flex;align-items:center;justify-content:center;text-shadow:0 2px 0 rgba(0,0,0,.3)}
 #meBox .nm{font-weight:900;color:var(--navy);font-size:18px}
@@ -293,6 +295,29 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 #netBanner{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:150;background:#fff;border:4px solid var(--navy);border-radius:14px;padding:6px 18px;font-size:17px;font-weight:900;color:var(--navy);box-shadow:0 4px 0 var(--navy)}
 #netBanner.bad{background:#fff5f5;color:#e03131;border-color:#e03131}
 .seat .tag.away{background:#495057}
+
+/* ---------- 4단계 연출 ---------- */
+#attackBig .tr{font-size:28px;font-weight:900;color:#ffc9c9;-webkit-text-stroke:4px var(--navy);paint-order:stroke fill;white-space:nowrap}
+#attackBig .tr:empty{display:none}
+#attackBig.big .n{font-size:100px;color:#ff2d2d}
+#attackBig.huge .n{font-size:114px;color:#ff1f1f;filter:drop-shadow(0 0 14px rgba(255,40,40,.85))}
+#attackBig.huge .l{background:#c92a2a;animation:pulse .35s ease-in-out infinite alternate}
+.shake1{animation:shake1 .35s ease}.shake2{animation:shake2 .55s ease}
+@keyframes shake1{0%,100%{transform:translate(0,0)}25%{transform:translate(-5px,3px)}50%{transform:translate(5px,-3px)}75%{transform:translate(-3px,2px)}}
+@keyframes shake2{0%,100%{transform:translate(0,0)}15%{transform:translate(-12px,6px) rotate(-.4deg)}30%{transform:translate(11px,-7px) rotate(.4deg)}45%{transform:translate(-9px,5px)}60%{transform:translate(8px,-4px)}80%{transform:translate(-4px,2px)}}
+.flash{position:absolute;inset:0;pointer-events:none;z-index:58;background:radial-gradient(circle at 50% 45%,rgba(255,60,60,.35),transparent 60%);animation:flash .5s ease forwards}
+@keyframes flash{from{opacity:1}to{opacity:0}}
+#timer.tick{animation:pulse .25s ease-in-out 2 alternate}
+.confetti{position:absolute;top:-20px;width:12px;height:18px;z-index:95;pointer-events:none;border-radius:3px;animation:conf linear forwards}
+@keyframes conf{to{transform:translateY(1080px) rotate(720deg)}}
+#resCard{width:980px;max-height:960px;overflow:auto}
+.rk{animation:rkin .45s cubic-bezier(.2,1.4,.4,1) backwards}
+@keyframes rkin{from{opacity:0;transform:translateX(-40px)}}
+.rk .st2{font-size:13px;color:#868e96;font-weight:800;white-space:nowrap}
+#awards{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:14px}
+.aw{display:flex;align-items:center;gap:8px;border:3px solid var(--navy);border-radius:14px;padding:5px 12px 5px 6px;background:#fff9db;box-shadow:0 3px 0 var(--navy);animation:rkin .5s cubic-bezier(.2,1.4,.4,1) backwards}
+.aw .ai{font-size:28px}.aw b{display:block;font-size:15px;color:var(--navy)}.aw span{font-size:13px;font-weight:800;color:#495057}
+.aw i{width:24px;height:24px;border-radius:50%;border:2px solid var(--navy);color:#fff;font-style:normal;font-weight:900;font-size:12px;display:inline-flex;align-items:center;justify-content:center;margin-right:3px}
 </style>
 </head>
 <body>
@@ -333,7 +358,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     <div id="pileDraw" title="카드 뽑기"></div>
     <div id="pileDiscard"></div>
     <div id="effChip"></div>
-    <div id="attackBig" class="hidden"><div class="n">+0</div><div class="l">공격 누적</div></div>
+    <div id="attackBig" class="hidden"><div class="row"><span class="tr"></span><span class="n">+0</span></div><div class="l">공격 누적</div></div>
     <div id="banner"></div>
     <div id="myBar">
       <div id="meBox"><div class="badge"></div><div><div class="nm"></div><div class="sub"></div></div></div>

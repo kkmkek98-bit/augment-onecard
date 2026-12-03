@@ -247,7 +247,8 @@
     if (cfg.jokers) deck.push(BJ, CJ);
     specs.forEach((s, i) => st.players.push({
       id: i, name: s.name, isAI: !!s.isAI, persona: s.persona || 'safe', color: s.color || '#888',
-      hand: [], status: 'playing', oc: null, place: 0, played: 0, augs: [], choice: null, extra: false, known: null
+      hand: [], status: 'playing', oc: null, place: 0, played: 0, augs: [], choice: null, extra: false, known: null,
+      drawn: 0, recvAtk: 0, dealtAtk: 0, maxHand: 0, augCards: 0, called: 0, augUsed: 0
     }));
     shuffle(st, deck);
     const hs = specs.length >= cfg.bigThreshold ? cfg.handSizeBig : cfg.handSize;
@@ -356,6 +357,8 @@
       }
       p.hand.push(id); got.push(id);
     }
+    p.drawn = (p.drawn || 0) + got.length; if (p.hand.length > (p.maxHand || 0)) p.maxHand = p.hand.length;
+    if (augHit) p.augCards = (p.augCards || 0) + augHit;
     return { got, augHit };
   }
   function toDiscardBottom(st, ids) { for (const id of ids) st.discard.unshift(id); }
@@ -516,7 +519,7 @@
             st.attack = 0;
           }
           if (isAttack(cfg, realC)) {
-            const add = attackValP(cfg, p, realC); st.attack += add; st.lastAttacker = pid;
+            const add = attackValP(cfg, p, realC); st.attack += add; st.lastAttacker = pid; p.dealtAtk = (p.dealtAtk || 0) + add;
             if (add > attackVal(cfg, realC)) fx(st, p, has(p, 'thorns') ? 'thorns' : realC.joker ? 'jokerPlus' : realC.r === 2 ? 'sharp2' : 'sharpA', ev);
             if (st.attack > st.stats.maxAttack) { st.stats.maxAttack = st.attack; st.stats.maxAttackBy = pid; }
             ev.push({ t: 'attack', pid, add, total: st.attack });
@@ -573,6 +576,7 @@
           return { ok: true, ev };
         }
         const d = drawCards(st, p, n, ev, now, !attacked);
+        if (attacked) p.recvAtk = (p.recvAtk || 0) + d.got.length;
         st.stats.draws++;
         ev.push({ t: 'draw', pid, n: d.got.length, want: attacked ? n : 1, cards: d.got, attacked, auto: !!a.auto, reduced: attacked && n < want ? want - n : 0 });
         if (d.got.length === 0 && !d.augHit) st.idle++; else st.idle = 0;
@@ -602,7 +606,7 @@
         if (p.status === 'bankrupt') return fail('파산한 플레이어');
         if (!tg.oc || tg.oc.st !== 'vul') return fail('지적할 수 없습니다');
         tg.oc = null;
-        st.stats.callouts++;
+        st.stats.callouts++; p.called = (p.called || 0) + 1;
         if (has(p, 'dump') && p.status === 'playing' && p.hand.length >= 2) {
           const give = [];
           const pool = p.hand.slice(); shuffle(st, pool);
@@ -739,7 +743,7 @@
         if (!la || la.id === pid || la.status !== 'playing') return fail('돌려줄 사람이 없습니다');
         const n = st.attack; st.attack = 0;
         useAug(st, p, id, ev, { target: la.id, n, big: true });
-        const d = drawCards(st, la, n, ev, now, false);
+        const d = drawCards(st, la, n, ev, now, false); la.recvAtk = (la.recvAtk || 0) + d.got.length;
         ev.push({ t: 'draw', pid: la.id, n: d.got.length, want: n, cards: d.got, attacked: true, by: pid });
         settleHand(st, la, ev, now);
         break;
@@ -770,7 +774,7 @@
       case 'snipe': {
         if (!validTarget) return fail('대상을 고르세요');
         useAug(st, p, id, ev, { target: tg.id });
-        const d = drawCards(st, tg, 2, ev, now, false);
+        const d = drawCards(st, tg, 2, ev, now, false); tg.recvAtk = (tg.recvAtk || 0) + d.got.length;
         ev.push({ t: 'draw', pid: tg.id, n: d.got.length, want: 2, cards: d.got, attacked: true, by: pid });
         settleHand(st, tg, ev, now);
         break;
@@ -809,7 +813,7 @@
         if (!others.length) return fail('대상이 없습니다');
         useAug(st, p, id, ev, { big: true });
         for (const q of others) {
-          const d = drawCards(st, q, 2, ev, now, false);
+          const d = drawCards(st, q, 2, ev, now, false); q.recvAtk = (q.recvAtk || 0) + d.got.length;
           ev.push({ t: 'draw', pid: q.id, n: d.got.length, want: 2, cards: d.got, attacked: true, by: pid });
           settleHand(st, q, ev, now);
         }
@@ -904,7 +908,8 @@
       players: st.players.map(p => ({
         id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, count: p.hand.length,
         status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl } : null,
-        augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away
+        augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away,
+        s: { played: p.played || 0, drawn: p.drawn || 0, recvAtk: p.recvAtk || 0, dealtAtk: p.dealtAtk || 0, maxHand: p.maxHand || 0, augCards: p.augCards || 0, augUsed: p.augUsed || 0, called: p.called || 0 }
       }))
     };
   }
