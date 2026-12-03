@@ -17,7 +17,7 @@
 
   const S = {
     name: store.get('name', ''), aiN: store.get('aiN', 3),
-    cfg: Object.assign({}, E.DEFAULT_CFG, store.get('cfg', {})),
+    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); if (store.get('cfgv', 1) < 2) { delete c.limit; store.set('cfg', c); store.set('cfgv', 2); } return c; })()),
     personas: store.get('personas', []), fast: store.get('fast', false),
     vol: store.get('vol', 0.6), mute: store.get('mute', false)
   };
@@ -25,10 +25,10 @@
   if (params.get('fast') === '1') S.fast = true;
   if (params.get('first') === '1') S.cfg.endOnFirst = true;
 
-  let st = null, table = null, me = 0, loopId = 0, dealing = false, scale = 1, resultShown = false;
+  let st = null, table = null, me = 0, loopId = 0, dealing = false, scale = 1, resultShown = false, warned1 = false;
   const handEls = new Map();
   const seatEls = [];
-  window.__aoc = { get st() { return st; }, get table() { return table; }, errors: [], startGame: () => startGame() };
+  window.__aoc = { get st() { return st; }, get table() { return table; }, errors: [], startGame: () => startGame(), render: () => render() };
   window.addEventListener('error', e => window.__aoc.errors.push(String(e.message)));
 
   /* ---------------- 화면 맞춤 ---------------- */
@@ -123,7 +123,9 @@
   const OPT_DEF = [
     { h: '진행' },
     { k: 'endOnFirst', l: '1명 나오면 즉시 종료' },
-    { k: 'limit', l: '파산 손패', o: [15, 20, 25, 30], u: '장' },
+    { k: 'timeLimit', l: '시간 제한', o: [0, 8, 10, 12, 15, 20], u: '분', z: '끔' },
+    { k: 'endAtRemain', l: '남은 인원 종료', o: [0, 2, 3], u: '명', z: '끔' },
+    { k: 'limit', l: '파산', o: [0, 20, 25, 30], u: '장 이상', z: '없음' },
     { k: 'turnSec', l: '턴 제한', o: [0, 15, 20, 30, 45, 60], u: '초', z: '끔' },
     { k: 'oneCardSec', l: '원카드 선언 시간', o: [2, 3, 4, 5, 6], u: '초' },
     { k: 'oneCardPenalty', l: '원카드 벌칙', o: [1, 2, 3], u: '장' },
@@ -199,7 +201,9 @@
       ['기본', '버린 더미 맨 위 카드와 무늬 또는 숫자가 같은 카드 1장. 없거나 내기 싫으면 1장 뽑고 턴 종료', true],
       ['승리', cfg.endOnFirst ? '손패를 다 털면 승리 — 1명 나오면 즉시 종료(나머지는 손패 적은 순)' : '손패를 다 털면 승리 — 순위가 정해질 때까지 계속', true],
       ['원카드', `1장 남으면 ${cfg.oneCardSec}초 안에 "원카드!" — 못 누르면 다른 사람이 "원카드 공격!" → ${cfg.oneCardPenalty}장 벌칙`, true],
-      ['파산', `손패 ${cfg.limit}장 이상이면 탈락 (카드는 뽑는 더미 아래로)`, true],
+      ['시간 제한', cfg.timeLimit ? `${cfg.timeLimit}분 — 시간이 되면 남은 사람은 손패 적은 순으로 순위` : '없음', cfg.timeLimit > 0],
+      ['남은 인원 종료', cfg.endAtRemain ? `남은 사람이 ${cfg.endAtRemain}명이 되면 종료 — 손패 적은 순으로 순위 (시작 인원이 그보다 많을 때만)` : '없음', cfg.endAtRemain > 0],
+      ['파산', cfg.limit > 0 ? `손패 ${cfg.limit}장 이상이면 탈락 (카드는 뽑는 더미 아래로)` : '없음 — 카드가 아무리 쌓여도 탈락하지 않음', cfg.limit > 0],
       ['2', '공격: 다음 사람 +2장', cfg.atk2],
       ['A', '공격: +3장 (♠A는 +5장)', cfg.atkA],
       ['조커', `흑백 +${cfg.bjVal}장 / 컬러 +${cfg.cjVal}장, 무늬 무관`, cfg.jokers],
@@ -274,7 +278,7 @@
     dealing = true; render();
     introAnim(() => {
       dealing = false; render(true);
-      st.turnStart = performance.now();
+      st.turnStart = performance.now(); st.stats.startAt = st.turnStart; warned1 = false;
       log(`${nm(st.cur)} 먼저 시작`, 'sys');
       if (st.cur === me) SFX.turn();
       clearInterval(loopId);
@@ -329,7 +333,7 @@
       el.classList.toggle('cur', v.cur === p.id && !v.over && p.status === 'playing');
       el.classList.toggle('done', p.status === 'done'); el.classList.toggle('bankrupt', p.status === 'bankrupt');
       el.querySelector('.cnt b').textContent = shown;
-      el.querySelector('.cnt').classList.toggle('warn', shown >= v.cfg.limit - 4);
+      el.querySelector('.cnt').classList.toggle('warn', shown >= (v.cfg.limit > 0 ? v.cfg.limit - 4 : 15));
       el.querySelector('.minis').innerHTML = Array.from({ length: Math.min(4, Math.ceil(shown / 3)) }, (_, i) => `<span style="left:${4 + i * 4}px;top:${-i * 1}px"></span>`).join('');
       el.querySelector('.stw').innerHTML = p.status === 'done' ? `<div class="st done">${p.place}등</div>` : p.status === 'bankrupt' ? '<div class="st bk">파산</div>' : '';
       el.querySelector('.ocw').innerHTML = p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : '') : '';
@@ -403,7 +407,8 @@
       const rot = off * rStep;
       el._rot = rot;
       el.style.left = (x0 + i * sp) + 'px';
-      el.style.top = (822 + Math.abs(off) * Math.abs(off) * Math.min(2.2, 26 / Math.max(n, 1))) + 'px';
+      const edge = n > 1 ? off / ((n - 1) / 2) : 0;
+      el.style.top = (822 + edge * edge * Math.min(26, n * 2.2)) + 'px';
       el.style.setProperty('--rot', rot + 'deg');
       el.style.zIndex = 10 + i;
       const okk = legalSet.has(id) && !BOT;
@@ -463,6 +468,20 @@
       tw.firstChild.style.width = (left / (st.cfg.turnSec * 10)) + '%';
       tw.title = Math.ceil(left / 1000) + '초';
     } else tw.classList.add('hidden');
+    // 남은 시간
+    const tl = st.cfg.timeLimit, cb = $('#clockBox');
+    const er = st.cfg.endAtRemain > 0 && st.players.length > st.cfg.endAtRemain ? `남은 사람 ${st.cfg.endAtRemain}명이면 종료` : '';
+    if (tl > 0) {
+      const left = dealing ? tl * 60000 : Math.max(0, tl * 60000 - ((st.over ? st.stats.endAt : now) - st.stats.startAt));
+      const s = Math.ceil(left / 1000);
+      $('#clockT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      cb.classList.toggle('low', left < 60000 && !st.over);
+      if (!warned1 && !dealing && !st.over && left < 60000) { warned1 = true; banner('⏱ 1분 남았어요!', '#ff8787'); SFX.bad(); log('남은 시간 1분!', 'hot'); }
+      $('#clockS').innerHTML = `${tl}분 지나면 종료${er ? '<br>' + er : ''}`;
+    } else {
+      $('#clockT').textContent = '∞'; cb.classList.remove('low');
+      $('#clockS').innerHTML = er || '시간 제한 없음';
+    }
     if (p.oc && p.oc.st === 'win') $('#btnOne').textContent = `원카드! ${Math.max(0, (p.oc.dl - now) / 1000).toFixed(1)}`;
   }
 
@@ -606,7 +625,8 @@
         case 'timeout': log(`${nm(e.pid)} 시간 초과`, 'sys'); break;
         case 'turn': if (e.pid === me && !dealing) SFX.turn(); break;
         case 'gameOver':
-          log(e.reason === 'stalemate' ? '더 이상 진행할 수 없어 손패 수로 순위 결정' : '게임 종료!', 'hot');
+          log({ stalemate: '더 이상 진행할 수 없어 손패 수로 순위 결정', time: '⏱ 시간 종료! 남은 사람은 손패 적은 순', remain: `남은 사람 ${st.cfg.endAtRemain}명 — 손패 적은 순으로 순위 결정` }[e.reason] || '게임 종료!', 'hot');
+          if (e.reason === 'time') banner('⏱ 시간 종료!', '#ffd43b');
           setTimeout(showResult, 1700);
           break;
       }

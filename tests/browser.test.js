@@ -32,3 +32,11 @@ const path=require('path'); const file='file://'+path.resolve(process.argv[2]);
   if(errs.length)fails++;
   await browser.close(); process.exit(fails?1:0);
 })();
+// 손패 많이 쌓였을 때 화면 (파산 없음 확인용)
+(async()=>{ if(!process.env.BIG) return;
+  const { chromium } = require('/opt/node-tools/node_modules/playwright-core');
+  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const p=await b.newPage({viewport:{width:1600,height:1000}});
+  await p.goto('file://'+require('path').resolve(process.argv[2])+'?auto=1&fast=1&n=4'); await p.waitForTimeout(5000);
+  await p.evaluate(()=>{const s=__aoc.st; s.table=null; __aoc.table.paused=true; const me=s.players[0]; while(me.hand.length<32&&s.draw.length) me.hand.push(s.draw.pop()); s.cur=0; __aoc.render();});
+  await p.waitForTimeout(800); await p.screenshot({path:'shots/bighand.png'}); await b.close();
+})();

@@ -130,6 +130,11 @@ button{font-family:inherit}
 #sideTop .title{flex:1;font-size:18px;font-weight:900;color:#fff;white-space:nowrap}
 .panel{background:#fff;border:var(--line);border-radius:16px;box-shadow:0 4px 0 #0b0f26}
 #augBox{padding:10px 12px}
+#clockBox{padding:8px 14px;display:flex;align-items:center;gap:12px}
+#clockBox .ck{font-size:26px;font-weight:900;color:var(--navy);white-space:nowrap}
+#clockBox .ck b{font-variant-numeric:tabular-nums}
+#clockBox.low .ck{color:#e03131;animation:pulse .5s ease-in-out infinite alternate}
+#clockBox .cs{font-size:13px;font-weight:800;color:#868e96;line-height:1.35}
 #augBox h3,.panel h3{font-size:16px;color:var(--navy);font-weight:900;margin-bottom:6px}
 #augBox .empty{font-size:14px;color:#868e96;font-weight:700}
 #tabs{display:flex;gap:6px;padding:8px 8px 0}
@@ -253,6 +258,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
   <aside id="side">
     <div id="sideTop"><div class="title">🃏 증강 원카드</div>
       <button class="jelly sm w" id="btnRules">📜 규칙</button><button class="jelly sm w" id="btnSet">⚙️</button><button class="jelly sm r" id="btnExit">나가기</button></div>
+    <div id="clockBox" class="panel"><div class="ck">⏱ <b id="clockT">12:00</b></div><div class="cs" id="clockS"></div></div>
     <div id="augBox" class="panel"><h3>✨ 내 증강</h3><div class="empty">증강은 2단계에서 추가됩니다.</div></div>
     <div id="logWrap" class="panel">
       <div id="tabs"><button class="on" data-tab="log">로그</button><button data-tab="chat">채팅<span class="dot hidden" id="chatDot"></span></button></div>

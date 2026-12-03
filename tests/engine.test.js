@@ -119,7 +119,7 @@ const cons = st => E.checkCards(st).ok;
   // K 한 번 더
   st = setup([['HK', 'C5', 'H4'], ['D4'], ['S4']], 'H9'); const tid = st.turnId; P(st, 0, 'HK'); ok('K 한 번 더', st.cur === 0 && st.turnId > tid);
   // K로 끝내기 → 다음 사람
-  st = setup([['HK'], ['D4', 'D5'], ['S4', 'S5']], 'H9'); P(st, 0, 'HK'); ok('K로 끝내면 다음 사람', st.players[0].status === 'done' && st.cur === 1);
+  st = setup([['HK'], ['D4', 'D5'], ['S4', 'S5'], ['C4', 'C5']], 'H9'); P(st, 0, 'HK'); ok('K로 끝내면 다음 사람', st.players[0].status === 'done' && st.cur === 1);
   // 7 무늬 선언
   st = setup([['H7', 'C5'], ['D4', 'S5', 'S9']], 'H9'); P(st, 0, 'H7', 'S');
   ok('7 무늬 선언', st.eff.s === 'S' && E.canPlay(E.ctxFor(st, 1), C('S5')) && !E.canPlay(E.ctxFor(st, 1), C('D4')));
@@ -128,7 +128,7 @@ const cons = st => E.checkCards(st).ok;
   // 특수 카드로 끝내기 금지 옵션
   st = setup([['H2'], ['D4']], 'H9', { finishOnSpecial: false }); ok('특수 카드로 끝내기 금지', !E.canPlay(E.ctxFor(st, 0), C('H2')));
   // 공격으로 끝내면 공격은 다음 사람에게
-  st = setup([['H2'], ['D4', 'D5'], ['S4', 'S5']], 'H9'); P(st, 0, 'H2'); ok('공격으로 끝내도 공격 유지', st.attack === 2 && st.cur === 1 && st.players[0].place === 1);
+  st = setup([['H2'], ['D4', 'D5'], ['S4', 'S5'], ['C4', 'C5']], 'H9'); P(st, 0, 'H2'); ok('공격으로 끝내도 공격 유지', st.attack === 2 && st.cur === 1 && st.players[0].place === 1);
   // 원카드 선언
   st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4']], 'H9');
   P(st, 0, 'H5'); ok('1장 되면 선언 대기', st.players[0].oc && st.players[0].oc.st === 'win');
@@ -147,13 +147,18 @@ const cons = st => E.checkCards(st).ok;
   st.cur = 0; D(st, 0); ok('뽑으면 원카드 상태 해제', st.players[0].oc === null);
   // 20장 파산
   const big = ['C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'CJ_', 'CQ', 'CK', 'CA', 'D2', 'D3', 'D4', 'D5', 'D6'].filter(x => x !== 'CJ_');
-  st = setup([big.concat(['D7']), ['S4', 'S5'], ['S6', 'S8']], 'H9', null, { attack: 2 });
+  st = setup([big.concat(['D7']), ['S4', 'S5'], ['S6', 'S8']], 'H9', { limit: 20, endAtRemain: 0 }, { attack: 2 });
   st.discard = [C('H2')]; // 공격 카드가 맨 위
   st.draw = st.draw.filter(x => x !== C('H2'));
   st.discard.unshift(C('H9')); st.draw = st.draw.filter(x => x !== C('H9'));
   const r = D(st, 0);
   ok('20장 이상 파산', r.ok && st.players[0].status === 'bankrupt' && st.players[0].hand.length === 0 && cons(st));
   ok('파산 후 다음 사람 차례', st.cur === 1);
+  // 기본값: 파산 없음
+  st = setup([big.concat(['D7']), ['S4', 'S5'], ['S6', 'S8']], 'H9', null, { attack: 2 });
+  st.discard = [C('H9'), C('H2')]; st.draw = st.draw.filter(x => x !== C('H2'));
+  D(st, 0);
+  ok('기본값은 파산 없음 (20장 넘어도 계속)', st.players[0].status === 'playing' && st.players[0].hand.length === 20 && st.cur === 1 && cons(st));
   // 더미 바닥 → 버린 더미 재활용
   st = setup([['C5', 'C6'], ['D4']], 'H9', null, { discardExtra: ['S3', 'S4', 'S5'], drawEmpty: false });
   st.discard = st.draw.concat(st.discard); st.draw = [];
@@ -168,8 +173,21 @@ const cons = st => E.checkCards(st).ok;
   st = setup([['H5'], ['D4', 'D5'], ['S4', 'S5']], 'H9', { endOnFirst: true });
   P(st, 0, 'H5'); ok('1명 나오면 즉시 종료', st.over && st.ranks[0] === 0 && st.ranks.length === 3);
   // 계속 모드
-  st = setup([['H5'], ['D4', 'D5'], ['S4', 'S5']], 'H9');
+  st = setup([['H5'], ['D4', 'D5'], ['S4', 'S5'], ['C4', 'C5']], 'H9');
   P(st, 0, 'H5'); ok('계속 모드: 1등 후 진행', !st.over && st.cur === 1);
+  // 남은 인원 제한 (기본 2명)
+  st = setup([['H5'], ['D4', 'D5'], ['S4', 'S5', 'S6']], 'H9');
+  P(st, 0, 'H5'); ok('3명 중 1명 완주 → 2명 남아 종료', st.over && st.ranks.join() === '0,1,2');
+  st = setup([['H5'], ['D4', 'D5', 'D6'], ['S4', 'S5'], ['C4', 'C5']], 'H9');
+  P(st, 0, 'H5'); ok('4명 중 1명 완주 → 계속', !st.over);
+  st = setup([['H5'], ['D4']], 'H9'); ok('2인 게임은 남은 인원 제한 무시', !st.over);
+  st = setup([['H5'], ['D4', 'D5'], ['S4', 'S5', 'S6']], 'H9', { endAtRemain: 0 });
+  P(st, 0, 'H5'); ok('남은 인원 제한 끔', !st.over);
+  // 시간 제한
+  st = setup([['H5', 'H6', 'H7'], ['D4'], ['S4', 'S5']], 'H9', { timeLimit: 12, endAtRemain: 0 });
+  st.stats.startAt = 0; E.tick(st, 12 * 60000 - 1); ok('시간 전엔 진행', !st.over);
+  E.tick(st, 12 * 60000); ok('12분 되면 종료, 손패 적은 순', st.over && st.ranks.join() === '1,2,0');
+  st = setup([['H5'], ['D4']], 'H9', { timeLimit: 0 }); st.stats.startAt = 0; E.tick(st, 99 * 60000); ok('시간 제한 끔', !st.over);
   // 시점 정보에 남의 손패 없음
   st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9');
   const v = E.viewFor(st, 1); const js = JSON.stringify(v.players);
@@ -180,7 +198,7 @@ console.log(`[3] 규칙 단위 테스트: 통과 ${results.pass}건, 실패 ${re
 /* ---------- 2+4. AI 대전 (카드 보존은 매 행동마다 Table.verify) ---------- */
 const sims = [
   { n: 4, seed: 11 }, { n: 4, seed: 12 }, { n: 10, seed: 21 }, { n: 10, seed: 22 },
-  { n: 6, seed: 31, cfg: { endOnFirst: true } }, { n: 5, seed: 41, cfg: { counterCross: false, anyAfterJoker: false, sevenAnytime: true, finishOnSpecial: false } }
+  { n: 6, seed: 31, cfg: { endOnFirst: true } }, { n: 4, seed: 51, cfg: { limit: 20 } }, { n: 5, seed: 41, cfg: { counterCross: false, anyAfterJoker: false, sevenAnytime: true, finishOnSpecial: false } }
 ];
 let simErr = 0, actions = 0;
 for (const s of sims) {

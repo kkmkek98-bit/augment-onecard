@@ -17,8 +17,10 @@
 
   const DEFAULT_CFG = {
     handSize: 7, handSizeBig: 5, bigThreshold: 7,
-    limit: 20,
+    limit: 0,               // 파산 손패 (0 = 파산 없음)
     endOnFirst: false,
+    timeLimit: 12,          // 분, 0 = 끔. 시간이 되면 남은 사람은 손패 적은 순
+    endAtRemain: 2,         // 남은 사람이 이 수 이하가 되면 종료 (0 = 끔, 시작 인원보다 적을 때만)
     atk2: true, atkA: true, jokers: true, def3: true, J: true, Q: true, K: true, seven: true,
     bjVal: 5, cjVal: 7,
     counterCross: true,     // 2↔A 교차 받아치기
@@ -204,6 +206,8 @@
     if (st.over) return true;
     const act = activeCount(st);
     if (act <= 1 || (st.cfg.endOnFirst && st.ranks.length >= 1)) { finalize(st, ev, now, 'normal'); return true; }
+    const er = st.cfg.endAtRemain;
+    if (er > 0 && act <= er && st.players.length > er) { finalize(st, ev, now, 'remain'); return true; }
     return false;
   }
 
@@ -263,7 +267,7 @@
         ev.push({ t: 'draw', pid, n: got.length, want: n, cards: got, attacked, auto: !!a.auto });
         if (got.length === 0) st.idle++; else st.idle = 0;
         if (p.hand.length !== 1) p.oc = null;
-        if (p.hand.length >= cfg.limit) bankrupt(st, p, ev);
+        if (cfg.limit > 0 && p.hand.length >= cfg.limit) bankrupt(st, p, ev);
         if (checkOver(st, ev, now)) return { ok: true, ev };
         if (st.idle >= activeCount(st) * 2) { st.stalemate = true; finalize(st, ev, now, 'stalemate'); return { ok: true, ev }; }
         beginTurn(st, nextIdx(st, pid, 1), now, ev);
@@ -284,7 +288,7 @@
         const got = drawCards(st, tg, cfg.oneCardPenalty, ev);
         st.stats.callouts++;
         ev.push({ t: 'callout', pid, target: tg.id, n: got.length, cards: got });
-        if (tg.hand.length >= cfg.limit) {
+        if (cfg.limit > 0 && tg.hand.length >= cfg.limit) {
           bankrupt(st, tg, ev);
           if (checkOver(st, ev, now)) return { ok: true, ev };
           if (st.cur === tg.id) beginTurn(st, nextIdx(st, tg.id, 1), now, ev);
@@ -302,6 +306,7 @@
     for (const p of st.players) {
       if (p.oc && p.oc.st === 'win' && now >= p.oc.dl) { p.oc.st = 'vul'; ev.push({ t: 'oneVul', pid: p.id }); }
     }
+    if (st.cfg.timeLimit > 0 && now - st.stats.startAt >= st.cfg.timeLimit * 60000) { finalize(st, ev, now, 'time'); return ev; }
     const cp = st.players[st.cur];
     if (st.cfg.turnSec > 0 && cp && !cp.isAI && cp.status === 'playing' && now - st.turnStart >= st.cfg.turnSec * 1000) {
       ev.push({ t: 'timeout', pid: cp.id });
