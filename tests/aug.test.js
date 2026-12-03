@@ -38,14 +38,16 @@ let st, r;
 /* ---- 증강 라운드 ---- */
 st = E.createGame({ augments: true }, [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }], 3, 0);
 ok('시작 시 증강 선택 단계', st.phase && st.phase.no === 1);
-ok('1회차는 실버/골드', ['S', 'G'].includes(st.phase.grade));
+ok('칸마다 등급', st.players.every(p => st.phase.grades[p.id].length === 3 && st.phase.grades[p.id].every(g => ['S', 'G', 'P'].includes(g))));
 ok('3장 서로 다름', st.players.every(p => new Set(st.phase.offers[p.id]).size === 3));
-ok('전원 같은 등급', st.players.every(p => st.phase.offers[p.id].every(id => E.AUGS[id].g === st.phase.grade)));
+ok('선택지 등급 = 칸 등급', st.players.every(p => st.phase.offers[p.id].every((id, i) => E.AUGS[id].g === st.phase.grades[p.id][i])));
+ok('일반 모드에도 증강 카드 (4명 3장)', st.draw.filter(x => E.CARDS[x].aug).length === 3 && st.deckSize === 57 && cons(st));
 ok('선택 중 카드 못 냄', !A(st, st.cur, { t: 'draw' }).ok);
 const before = st.phase.offers[0][1];
 ok('새로고침', A(st, 0, { t: 'augReroll', idx: 1 }).ok && st.phase.rerolled[0][1]);
 ok('같은 칸 새로고침 1회만', !A(st, 0, { t: 'augReroll', idx: 1 }).ok);
 ok('새로고침 후 3장 다름', new Set(st.phase.offers[0]).size === 3);
+ok('새로고침은 같은 등급 안에서', E.AUGS[st.phase.offers[0][1]].g === st.phase.grades[0][1]);
 void before;
 for (let i = 0; i < 4; i++) A(st, i, { t: 'augPick', idx: 0 }, 5000);
 ok('전원 고르면 단계 종료', !st.phase && st.players.every(p => p.augs.length >= 1 || E.has(p, 'greedy') === false));
@@ -58,15 +60,18 @@ E.tick(st, 20000); ok('20초 지나면 자동 선택', !st.phase && st.players.e
 st = E.createGame({ augments: true }, [{ name: 'a' }, { name: 'b' }, { name: 'c' }], 4, 0);
 for (let i = 0; i < 3; i++) A(st, i, { t: 'augPick', idx: 0 });
 let guard = 0;
-while (!st.phase && !st.over && guard++ < 100) D(st, st.cur);
-ok('6바퀴(18턴) 뒤 2회차', st.phase && st.phase.no === 2 && guard <= 19);
-ok('2회차 등급 범위', ['S', 'G', 'P'].includes(st.phase.grade));
+while (!st.phase && !st.over && guard++ < 30) D(st, st.cur);
+ok('시작 1번만: 30턴 뒤에도 추가 선택 없음', !st.phase);
 // 첫 완주 트리거
 st = setup([['H5'], ['D4', 'D5'], ['S4', 'S5'], ['C4', 'C5']], 'H9', [], { augments: true });
 st.phase = null; st.augRounds = 1;
-P(st, 0, 'H5'); ok('첫 완주 시 증강 라운드', st.phase && st.phase.no === 2 && !st.phase.offers[0]);
+P(st, 0, 'H5'); ok('첫 완주 때도 추가 선택 없음', !st.phase);
 // 최대 3회
-st.phase = null; st.augRounds = 3; st.lapTurns = 999; D(st, st.cur); ok('최대 3회', !st.phase);
+st.phase = null; st.lapTurns = 999; D(st, st.cur); ok('바퀴 수와 무관', !st.phase);
+// 등급 확률 40/40/20 (선택지 1,800칸)
+{ const cnt = { S: 0, G: 0, P: 0 }; for (let g = 0; g < 100; g++) { const t = E.createGame({ augments: true }, [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }, { name: 'e' }, { name: 'f' }], 1000 + g, 0); for (const k of Object.keys(t.phase.grades)) t.phase.grades[k].forEach(x => cnt[x]++); }
+  const n = cnt.S + cnt.G + cnt.P; console.log(`  등급 분포 ${n}칸: 실버 ${(cnt.S / n * 100).toFixed(1)}% 골드 ${(cnt.G / n * 100).toFixed(1)}% 프리즘 ${(cnt.P / n * 100).toFixed(1)}%`);
+  ok('등급 분포 40/40/20 근처', Math.abs(cnt.S / n - 0.4) < 0.04 && Math.abs(cnt.G / n - 0.4) < 0.04 && Math.abs(cnt.P / n - 0.2) < 0.04); }
 // 욕심쟁이
 st = E.createGame({ augments: true, augForce: 'P' }, [{ name: 'a' }, { name: 'b' }], 3, 0);
 st.phase.offers[0] = ['greedy', 'bomb', 'crown'];
@@ -186,6 +191,8 @@ st.draw.push(st.draw.splice(st.draw.findIndex(x => E.CARDS[x].aug), 1)[0]);
 st.attack = 3; st.discard.push(st.discard.pop()); const hc2 = H(st, st.cur);
 const cur2 = st.cur; D(st, cur2); ok('공격 중 증강 카드: 받고 장수는 그대로', H(st, cur2) === hc2 + 3 && cons(st));
 ok('즉시 종료 모드: 추가 증강 라운드 없음', !st.phase);
+{ const t = E.createGame({ augments: true }, Array.from({ length: 7 }, (_, i) => ({ name: 'p' + i })), 5, 0); ok('7명 일반 모드: 증강 카드 5장', t.draw.filter(x => E.CARDS[x].aug).length === 5 && cons(t)); }
+{ const t = E.createGame({ augments: false }, [{ name: 'a' }, { name: 'b' }], 5, 0); ok('증강 끄면 증강 카드 없음', t.deckSize === 54); }
 
 console.log(`[증강 단위] 통과 ${pass}건, 실패 ${failN}건`);
 

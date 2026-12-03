@@ -53,7 +53,7 @@ const path = require('path'); const file = 'file://' + path.resolve(process.argv
   await p.click('#augList [data-use="fate"]'); await p.click('.suitPick button[data-s="H"]'); await p.click('#rankPick button[data-r="5"]'); await p.waitForTimeout(300);
   ok('운명 조작: ♥5', await p.evaluate(() => __aoc.st.eff.s === 'H' && __aoc.st.eff.r === 5));
   // 쌍둥이: 같은 숫자 2장 내기
-  await p.evaluate(() => { const s = __aoc.st, me = s.players[0]; const pull = id => { for (const q of s.players) { const i = q.hand.indexOf(id); if (i >= 0) q.hand.splice(i, 1); } let i = s.draw.indexOf(id); if (i >= 0) s.draw.splice(i, 1); i = s.discard.indexOf(id); if (i >= 0 && i !== s.discard.length - 1) s.discard.splice(i, 1); }; [17, 4].forEach(pull); me.hand.push(17, 4); s.eff = { s: 'H', r: 9, any: false }; });
+  await p.evaluate(() => { const s = __aoc.st, me = s.players[0]; const pull = id => { for (const q of s.players) { const i = q.hand.indexOf(id); if (i >= 0) q.hand.splice(i, 1); } let i = s.draw.indexOf(id); if (i >= 0) s.draw.splice(i, 1); i = s.discard.indexOf(id); if (i >= 0 && i !== s.discard.length - 1) s.discard.splice(i, 1); }; while ([17, 4].includes(s.discard[s.discard.length - 1])) { const x = s.draw.findIndex(c => !OneCard.CARDS[c].aug && c !== 17 && c !== 4); s.discard.push(s.draw.splice(x, 1)[0]); } [17, 4].forEach(pull); me.hand.push(17, 4); s.eff = { s: 'H', r: 9, any: false }; });
   await setup(['twins']);
   ok('여러 장 내기 버튼', await p.isVisible('#btnMulti'));
   await p.click('#btnMulti'); await p.$eval('#hand .card[data-id="17"]', el => el.click()); await p.$eval('#hand .card[data-id="4"]', el => el.click());
@@ -74,7 +74,9 @@ const path = require('path'); const file = 'file://' + path.resolve(process.argv
   await p.click('#augList [data-use="xray"]'); await p.click('.seat >> nth=0'); await p.waitForTimeout(2200);
   ok('투시 창', await p.isVisible('#peekBox'));
   await p.screenshot({ path: 'shots/aug_peek.png' });
-  ok('카드 보존·오류 없음', await p.evaluate(() => OneCard.checkCards(__aoc.st).ok && __aoc.table.errors.length === 0));
+  const cc = await p.evaluate(() => ({ c: OneCard.checkCards(__aoc.st), e: __aoc.table.errors.slice(0, 3) }));
+  if (!cc.c.ok || cc.e.length) console.log('DBG', JSON.stringify(cc));
+  ok('카드 보존·오류 없음', cc.c.ok && cc.e.length === 0);
   ok('페이지 오류 0건', errs.length === 0); if (errs.length) console.log(errs.slice(0, 5));
   await b.close(); process.exit(fails ? 1 : 0);
 })();

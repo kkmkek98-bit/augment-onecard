@@ -33,10 +33,11 @@
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
     augments: true,         // 증강 사용
     augPickSec: 20,         // 증강 선택 제한 시간
-    augLaps: 6,             // 몇 바퀴마다 증강
-    augMax: 3,              // 한 판 최대 증강 라운드
+    augLaps: 6,             // (augMax>1일 때) 몇 바퀴마다 증강
+    augMax: 1,              // 한 판 증강 선택 횟수 — 기본: 시작 때 1번만 (v4~)
+    augCards: true,         // 덱에 증강 카드 섞기 (v4~ 모든 모드)
     augForce: null,         // 테스트용: 'S' | 'G' | 'P' 등급 고정
-    augCardChance: [0.6, 0.3, 0.1]
+    augChance: [0.4, 0.4, 0.2], // 실버/골드/프리즘 — 선택지 칸마다 따로, 증강 카드도 같은 확률
   };
 
   /* ---------- 증강 카탈로그 ---------- */
@@ -258,8 +259,8 @@
       deck.push(id); shuffle(st, deck);
     }
     if (!st.discard.length) { const id = deck.pop(); st.discard.push(id); const c = CARDS[id]; st.eff = { s: c.s, r: c.r, any: !!c.joker }; }
-    // 즉시 종료 모드: 증강 카드를 남은 더미에 섞음
-    if (cfg.augments && cfg.endOnFirst) {
+    // 증강 카드를 남은 더미에 섞음 (v4~ 모든 모드)
+    if (cfg.augments && cfg.augCards) {
       const n = specs.length <= 5 ? 3 : 5;
       for (let i = 0; i < n; i++) deck.push(AUGC + i);
       shuffle(st, deck);
@@ -273,11 +274,11 @@
   }
 
   /* ---------- 증강 라운드 ---------- */
+  // 등급: 사람마다, 칸마다 따로 굴림 (v4~)
   function rollGrade(st) {
     if (st.cfg.augForce) return st.cfg.augForce;
-    const r = rand(st);
-    if (st.augRounds === 0) return r < 0.6 ? 'S' : 'G';
-    return r < 0.3 ? 'S' : r < 0.75 ? 'G' : 'P';
+    const r = rand(st), c = st.cfg.augChance;
+    return r < c[0] ? 'S' : r < c[0] + c[1] ? 'G' : 'P';
   }
   function rollAug(st, p, grade, exclude) {
     const pool = AUG_POOL[grade].filter(id => !has(p, id) && exclude.indexOf(id) < 0);
@@ -286,16 +287,15 @@
   }
   function startPhase(st, now, ev) {
     st.augRounds++;
-    const grade = rollGrade(st);
-    const ph = { no: st.augRounds, grade, offers: {}, rerolled: {}, done: {}, dl: now + st.cfg.augPickSec * 1000, start: now };
+    const ph = { no: st.augRounds, offers: {}, grades: {}, rerolled: {}, done: {}, dl: now + st.cfg.augPickSec * 1000, start: now };
     for (const p of st.players) {
       if (p.status !== 'playing') continue;
-      const offs = [];
-      for (let i = 0; i < 3; i++) offs.push(rollAug(st, p, grade, offs));
-      ph.offers[p.id] = offs; ph.rerolled[p.id] = [false, false, false]; ph.done[p.id] = false;
+      const offs = [], gs = [];
+      for (let i = 0; i < 3; i++) { const g = rollGrade(st); gs.push(g); offs.push(rollAug(st, p, g, offs)); }
+      ph.offers[p.id] = offs; ph.grades[p.id] = gs; ph.rerolled[p.id] = [false, false, false]; ph.done[p.id] = false;
     }
     st.phase = ph; st.lapTurns = 0;
-    ev.push({ t: 'augPhase', no: ph.no, grade });
+    ev.push({ t: 'augPhase', no: ph.no });
   }
   function endPhase(st, now, ev) {
     const dur = Math.max(0, now - st.phase.start);
@@ -321,10 +321,7 @@
     else if (st.lapTurns >= cfg.augLaps * Math.max(2, activeCount(st))) fire = true;
     if (fire) startPhase(st, now, ev);
   }
-  function augCardGrade(st) {
-    const r = rand(st), c = st.cfg.augCardChance;
-    return r < c[0] ? 'S' : r < c[0] + c[1] ? 'G' : 'P';
-  }
+  function augCardGrade(st) { return rollGrade(st); }
 
   /* ---------- 카드 이동 ---------- */
   function reshuffleIfNeeded(st, ev) {
@@ -659,7 +656,7 @@
         if (!ph || !ph.offers[pid] || ph.done[pid]) return fail('새로고침할 수 없습니다');
         const i = a.idx | 0; if (i < 0 || i > 2 || ph.rerolled[pid][i]) return fail('이미 새로고침했습니다');
         ph.rerolled[pid][i] = true;
-        ph.offers[pid][i] = rollAug(st, p, ph.grade, ph.offers[pid]);
+        ph.offers[pid][i] = rollAug(st, p, ph.grades[pid][i], ph.offers[pid]); // 리롤은 같은 등급 안에서
         ev.push({ t: 'augReroll', pid, idx: i });
         return { ok: true, ev };
       }
@@ -902,7 +899,7 @@
       stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver,
       lastAttacker: st.lastAttacker, seal: st.seal ? Object.assign({}, st.seal) : null, augRounds: st.augRounds,
       mods: me ? modsFor(st, me) : {}, choice: me && me.choice ? Object.assign({}, me.choice) : null,
-      phase: ph ? { no: ph.no, grade: ph.grade, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,
+      phase: ph ? { no: ph.no, grades: ph.grades[pid] ? ph.grades[pid].slice() : null, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,
         rerolled: ph.rerolled[pid] ? ph.rerolled[pid].slice() : null, done: Object.assign({}, ph.done) } : null,
       players: st.players.map(p => ({
         id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, count: p.hand.length,

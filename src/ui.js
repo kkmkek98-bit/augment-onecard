@@ -219,7 +219,8 @@
       ['7', `무늬 바꾸기 (원하는 무늬 선언)${cfg.sevenAnytime ? ' — 언제든 낼 수 있음' : ' — 무늬/숫자 맞을 때만'}`, cfg.seven],
       ['조커 다음', cfg.anyAfterJoker ? '아무 카드나 낼 수 있음' : '조커 아래 카드 기준으로 냄', cfg.jokers],
       ['마지막 카드', cfg.finishOnSpecial ? '특수 카드로 끝내도 됨' : '특수 카드로는 끝낼 수 없음', true],
-      ['증강', cfg.augments ? (cfg.endOnFirst ? '시작 때 3택1 한 번 + 덱에 증강 카드(뽑으면 랜덤 증강, 이어서 한 번 더)' : `시작 때, 첫 완주자가 나올 때, ${cfg.augLaps}바퀴마다 — 전원 3택1 (최대 ${cfg.augMax}번, 카드마다 새로고침 1회)`) : '끔', cfg.augments],
+      ['증강', cfg.augments ? `시작 때 3택1 한 번 — 칸마다 등급을 따로 뽑음(실버 ${Math.round(cfg.augChance[0] * 100)}% · 골드 ${Math.round(cfg.augChance[1] * 100)}% · 프리즘 ${Math.round(cfg.augChance[2] * 100)}%), 카드마다 새로고침 1회(같은 등급 안에서)` : '끔', cfg.augments],
+      ['증강 카드', cfg.augments && cfg.augCards ? `덱에 증강 카드 섞음 (2~5명 3장, 6~10명 5장) — 뽑으면 공개하고 랜덤 증강(같은 확률). 내 차례에 1장 뽑다 나오면 이어서 한 번 더, 공격으로 받다 나오면 장수는 그대로 채움` : '없음', cfg.augments && cfg.augCards],
       ['턴 제한', cfg.turnSec ? `${cfg.turnSec}초 (넘기면 자동으로 뽑기)` : '없음', true]
     ];
     openModal(`<h2>📜 현재 적용 규칙</h2><table class="rules">${rows.map(r => `<tr><th>${r[0]}</th><td${on(r[2])}>${r[1]}</td></tr>`).join('')}</table>
@@ -656,7 +657,7 @@
           $('#pileDraw').animate([{ transform: 'translate(-50%,-50%) rotate(0)' }, { transform: 'translate(-50%,-50%) rotate(-8deg)' }, { transform: 'translate(-50%,-50%) rotate(8deg)' }, { transform: 'translate(-50%,-50%) rotate(0)' }], { duration: 500 });
           break;
         case 'timeout': log(`${nm(e.pid)} 시간 초과`, 'sys'); break;
-        case 'augPhase': banner(`✨ 증강 선택! (${E.GRADE_NAME[e.grade]})`, e.grade === 'P' ? '#d0bfff' : e.grade === 'G' ? '#ffd43b' : '#f1f3f5'); SFX.augPhase(); log(`✨ ${e.no}번째 증강 선택 — ${E.GRADE_NAME[e.grade]}`, 'hot'); break;
+        case 'augPhase': banner('✨ 증강 선택!', '#ffd43b'); SFX.augPhase(); log('✨ 증강 선택 — 칸마다 등급이 달라요', 'hot'); break;
         case 'augPhaseEnd': log('증강 선택 끝! 게임 계속', 'sys'); break;
         case 'augGain': {
           const A = E.AUGS[e.id];
@@ -764,13 +765,15 @@
     const firstShow = lastPhaseNo !== ph.no; lastPhaseNo = ph.no;
     box.dataset.key = key;
     const who = v.players.filter(p => ph.done[p.id] !== undefined).map(p => `<span class="${ph.done[p.id] ? 'ok' : ''}"><i style="background:${p.color}">${p.id + 1}</i>${esc(p.name)} ${ph.done[p.id] ? '✓' : '…'}</span>`).join('');
-    const head = `<div><div class="apT">✨ 증강 선택 <span class="gtag g-${ph.grade}" style="font-size:24px;vertical-align:middle;-webkit-text-stroke:0">${E.GRADE_NAME[ph.grade]}</span><small>${ph.no}/${v.cfg.augMax}번째</small></div><div class="apTimer"><i></i></div></div>`;
+    const gsum = ph.grades ? ph.grades.map(g => `<span class="gtag g-${g}" style="font-size:18px;vertical-align:middle">${E.GRADE_NAME[g]}</span>`).join(' ') : '';
+    const luck = ph.grades ? (ph.grades.every(g => g === 'P') ? '🌈 프리즘 대박!' : ph.grades.every(g => g === 'S') ? '🥲 실버만… 증강 카드를 노려 보세요' : '') : '';
+    const head = `<div><div class="apT">✨ 증강 선택 ${gsum}</div>${luck ? `<div class="apWait" style="text-align:center;font-size:20px">${luck}</div>` : ''}<div class="apTimer"><i></i></div></div>`;
     let body;
     if (mineDone) {
       const mine = v.players[me].augs;
       body = `<div class="apWait">${ph.offers ? '선택 완료! 다른 사람을 기다리는 중…' : '관전 중 — 다른 사람이 증강을 고르는 중…'}</div>` + (mine.length ? `<div class="apWho">${mine.map(a => `<span class="g-${E.AUGS[a.id].g}">${AUG_ICON[a.id] || ''} ${E.AUGS[a.id].name}</span>`).join('')}</div>` : '');
     } else {
-      body = `<div class="apCards">${ph.offers.map((id, i) => { const A = E.AUGS[id]; return `<div class="apCard g-${A.g}${firstShow ? ' in' : ''}" data-i="${i}" style="animation-delay:${i * 90}ms"><div class="apIcon">${AUG_ICON[id] || '✨'}</div><div class="apName">${A.name}</div><div class="apKind">${kindLbl(id)}</div><div class="apDesc">${A.desc}</div><button class="jelly sm w" data-rr="${i}" ${ph.rerolled[i] || BOT ? 'disabled' : ''}>🔄 ${ph.rerolled[i] ? '새로고침 끝' : '새로고침'}</button></div>`; }).join('')}</div>`;
+      body = `<div class="apCards">${ph.offers.map((id, i) => { const A = E.AUGS[id]; return `<div class="apCard g-${A.g}${firstShow ? ' in' : ''}" data-i="${i}" style="animation-delay:${i * 90}ms"><div class="apIcon">${AUG_ICON[id] || '✨'}</div><div class="apName">${A.name}</div><div class="apKind">${E.GRADE_NAME[A.g]} · ${kindLbl(id)}</div><div class="apDesc">${A.desc}</div><button class="jelly sm w" data-rr="${i}" ${ph.rerolled[i] || BOT ? 'disabled' : ''}>🔄 ${ph.rerolled[i] ? '새로고침 끝' : '새로고침 (' + E.GRADE_NAME[A.g] + ')'}</button></div>`; }).join('')}</div>`;
     }
     box.innerHTML = head + body + `<div class="apWho">${who}</div>`;
     box.querySelectorAll('.apCard').forEach(c => c.onclick = ev => { if (BOT || ev.target.closest('[data-rr]')) return; SFX.click(); send({ t: 'augPick', idx: +c.dataset.i }); });
