@@ -52,7 +52,7 @@ const cons = st => E.checkCards(st).ok;
 
 /* ---------- 3. 규칙 단위 테스트 ---------- */
 (function unit() {
-  let st;
+  let st, r0;
   // 기본 매칭
   st = setup([['H5', 'S9', 'C4'], ['D4', 'D6']], 'H9');
   ok('같은 무늬 가능', E.canPlay(E.ctxFor(st, 0), C('H5')));
@@ -199,6 +199,18 @@ const cons = st => E.checkCards(st).ok;
   st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9', { autoRecycle: false }, { discardExtra: ['S9', 'D9', 'C9'] });
   st.draw = st.draw.filter(x => ![C('S9'), C('D9'), C('C9')].includes(x));
   P(st, 0, 'H5'); ok('자동 회수 끄면 그대로 쌓임', st.discard.length === 5);
+  // 새 덱 추가 (v9)
+  st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9', null, { attack: 5 });
+  st.discard = [C('H9'), C('H2')]; st.draw = st.draw.filter(x => x !== C('H2'));
+  st.players[0].hand = st.players[0].hand.concat(st.draw.splice(0)); st.cur = 1;
+  ok('새 덱 전: 손패에 다 있음', st.draw.length === 0 && cons(st));
+  const h1 = st.players[1].hand.length; r0 = D(st, 1);
+  ok('새 덱 추가 → 공격 5장 다 받음', r0.ok && st.players[1].hand.length === h1 + 5 && st.extraDecks === 1 && st.deckSize === 108 && r0.ev.some(e => e.t === 'newDeck') && cons(st));
+  ok('새 덱 카드도 정상 카드', st.players[1].hand.slice(-5).filter(id => id >= 100).length >= 4 && st.players[1].hand.every(id => E.CARDS[id] && (E.CARDS[id].s || E.CARDS[id].joker)));
+  ok('새 덱 카드 낼 수 있음 판정', typeof E.canPlay(E.ctxFor(st, 1), st.players[1].hand[st.players[1].hand.length - 1]) === 'boolean');
+  st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9', { extraDeck: false });
+  st.players[0].hand = st.players[0].hand.concat(st.draw.splice(0)); st.cur = 1; const h2 = st.players[1].hand.length; D(st, 1);
+  ok('새 덱 끄면 못 받음', st.players[1].hand.length === h2 && !st.extraDecks);
   // 시점 정보에 남의 손패 없음
   st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9');
   const v = E.viewFor(st, 1); const js = JSON.stringify(v.players);

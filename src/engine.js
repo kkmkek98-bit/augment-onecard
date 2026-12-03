@@ -14,6 +14,9 @@
   CARDS.push({ id: BJ, s: null, r: 0, joker: 'B' });
   CARDS.push({ id: CJ, s: null, r: 0, joker: 'C' });
   for (let i = 0; i < AUGC_MAX; i++) CARDS.push({ id: AUGC + i, s: null, r: -1, joker: null, aug: true });
+  // 추가 덱 (v9~): 카드가 모자라면 새 덱을 섞어 넣음. id = 100×k + 원래 id (k = 1~5). 멀티에서도 같은 번호가 되도록 미리 만들어 둠
+  const EXTRA_MAX = 5;
+  for (let k = 1; k <= EXTRA_MAX; k++) for (let i = 0; i < 54; i++) { const b = CARDS[i]; CARDS[100 * k + i] = { id: 100 * k + i, s: b.s, r: b.r, joker: b.joker, deck: k }; }
   const PERSONA = { aggro: '공격형', safe: '안전형', sly: '눈치형' };
 
   const DEFAULT_CFG = {
@@ -29,6 +32,7 @@
     anyAfterJoker: true,    // 조커(공격 처리 후) 위에는 아무 카드
     sevenAnytime: false,    // 7은 무늬/숫자 안 맞아도 낼 수 있음
     finishOnSpecial: true,  // 특수 카드로 끝내기 허용
+    extraDeck: true,        // 뽑을 카드가 하나도 없으면 새 덱 추가 (v9~, 최대 5덱)
     autoRecycle: true,      // 버린 더미는 최근 한 바퀴(남은 인원 수)만 남기고 나머지는 매 턴 뽑는 더미로 (v8~)
     oneCardSec: 3, oneCardPenalty: 2,
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
@@ -251,7 +255,7 @@
       v: 2, cfg, rs: (seed | 0) || 1, players: [], draw: [], discard: [], removed: [], cur: 0, dir: 1, attack: 0,
       eff: { s: null, r: null, any: false }, turnId: 0, turnStart: now || 0, over: false, ranks: [], bankruptOrder: [],
       stats: { maxAttack: 0, maxAttackBy: -1, turns: 0, plays: 0, draws: 0, callouts: 0, startAt: now || 0, endAt: 0, augUses: {} },
-      idle: 0, deckSize: 0, seq: 0, ver: 0, stalemate: false,
+      idle: 0, deckSize: 0, extraDecks: 0, seq: 0, ver: 0, stalemate: false,
       phase: null, augRounds: 0, lapTurns: 0, firstDone: false, lastAttacker: -1, seal: null
     };
     const deck = [];
@@ -337,6 +341,18 @@
   function augCardGrade(st) { return rollGrade(st); }
 
   /* ---------- 카드 이동 ---------- */
+  function addDeck(st, ev) {
+    if (!st.cfg.extraDeck || (st.extraDecks || 0) >= EXTRA_MAX) return false;
+    const k = st.extraDecks = (st.extraDecks || 0) + 1;
+    const ids = [];
+    for (let i = 0; i < 52; i++) ids.push(100 * k + i);
+    if (st.cfg.jokers) ids.push(100 * k + BJ, 100 * k + CJ);
+    shuffle(st, ids);
+    st.draw = ids.concat(st.draw);
+    st.deckSize += ids.length;
+    ev.push({ t: 'newDeck', n: ids.length, k });
+    return true;
+  }
   function reshuffleIfNeeded(st, ev) {
     if (st.draw.length) return true;
     if (st.discard.length > 1) {
@@ -348,7 +364,7 @@
       ev.push({ t: 'reshuffle', n: rest.length });
       return true;
     }
-    return false;
+    return addDeck(st, ev);
   }
   /* n장 뽑기. 증강 카드는 장수에 안 들어감 (공개 후 게임에서 제거, 랜덤 증강 지급).
    * stopOnAug: 일반 1장 뽑기에서 증강 카드가 나오면 거기서 멈춤 → 이어서 한 번 더 */
@@ -912,7 +928,7 @@
       top: st.discard[st.discard.length - 1], discardTop: st.discard.slice(-5), discardCount: st.discard.length,
       drawCount: st.draw.length, eff: Object.assign({}, st.eff), attack: st.attack, dir: st.dir, cur: st.cur,
       turnId: st.turnId, turnStart: st.turnStart, over: st.over, ranks: st.ranks.slice(), deckSize: st.deckSize,
-      stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver,
+      stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver, extraDecks: st.extraDecks || 0,
       lastAttacker: st.lastAttacker, seal: st.seal ? Object.assign({}, st.seal) : null, augRounds: st.augRounds,
       mods: me ? modsFor(st, me) : {}, choice: me && me.choice ? Object.assign({}, me.choice) : null,
       phase: ph ? { no: ph.no, start: ph.start, grades: ph.grades[pid] ? ph.grades[pid].slice() : null, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,

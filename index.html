@@ -445,6 +445,9 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
   CARDS.push({ id: BJ, s: null, r: 0, joker: 'B' });
   CARDS.push({ id: CJ, s: null, r: 0, joker: 'C' });
   for (let i = 0; i < AUGC_MAX; i++) CARDS.push({ id: AUGC + i, s: null, r: -1, joker: null, aug: true });
+  // 추가 덱 (v9~): 카드가 모자라면 새 덱을 섞어 넣음. id = 100×k + 원래 id (k = 1~5). 멀티에서도 같은 번호가 되도록 미리 만들어 둠
+  const EXTRA_MAX = 5;
+  for (let k = 1; k <= EXTRA_MAX; k++) for (let i = 0; i < 54; i++) { const b = CARDS[i]; CARDS[100 * k + i] = { id: 100 * k + i, s: b.s, r: b.r, joker: b.joker, deck: k }; }
   const PERSONA = { aggro: '공격형', safe: '안전형', sly: '눈치형' };
 
   const DEFAULT_CFG = {
@@ -460,6 +463,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     anyAfterJoker: true,    // 조커(공격 처리 후) 위에는 아무 카드
     sevenAnytime: false,    // 7은 무늬/숫자 안 맞아도 낼 수 있음
     finishOnSpecial: true,  // 특수 카드로 끝내기 허용
+    extraDeck: true,        // 뽑을 카드가 하나도 없으면 새 덱 추가 (v9~, 최대 5덱)
     autoRecycle: true,      // 버린 더미는 최근 한 바퀴(남은 인원 수)만 남기고 나머지는 매 턴 뽑는 더미로 (v8~)
     oneCardSec: 3, oneCardPenalty: 2,
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
@@ -682,7 +686,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       v: 2, cfg, rs: (seed | 0) || 1, players: [], draw: [], discard: [], removed: [], cur: 0, dir: 1, attack: 0,
       eff: { s: null, r: null, any: false }, turnId: 0, turnStart: now || 0, over: false, ranks: [], bankruptOrder: [],
       stats: { maxAttack: 0, maxAttackBy: -1, turns: 0, plays: 0, draws: 0, callouts: 0, startAt: now || 0, endAt: 0, augUses: {} },
-      idle: 0, deckSize: 0, seq: 0, ver: 0, stalemate: false,
+      idle: 0, deckSize: 0, extraDecks: 0, seq: 0, ver: 0, stalemate: false,
       phase: null, augRounds: 0, lapTurns: 0, firstDone: false, lastAttacker: -1, seal: null
     };
     const deck = [];
@@ -768,6 +772,18 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
   function augCardGrade(st) { return rollGrade(st); }
 
   /* ---------- 카드 이동 ---------- */
+  function addDeck(st, ev) {
+    if (!st.cfg.extraDeck || (st.extraDecks || 0) >= EXTRA_MAX) return false;
+    const k = st.extraDecks = (st.extraDecks || 0) + 1;
+    const ids = [];
+    for (let i = 0; i < 52; i++) ids.push(100 * k + i);
+    if (st.cfg.jokers) ids.push(100 * k + BJ, 100 * k + CJ);
+    shuffle(st, ids);
+    st.draw = ids.concat(st.draw);
+    st.deckSize += ids.length;
+    ev.push({ t: 'newDeck', n: ids.length, k });
+    return true;
+  }
   function reshuffleIfNeeded(st, ev) {
     if (st.draw.length) return true;
     if (st.discard.length > 1) {
@@ -779,7 +795,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       ev.push({ t: 'reshuffle', n: rest.length });
       return true;
     }
-    return false;
+    return addDeck(st, ev);
   }
   /* n장 뽑기. 증강 카드는 장수에 안 들어감 (공개 후 게임에서 제거, 랜덤 증강 지급).
    * stopOnAug: 일반 1장 뽑기에서 증강 카드가 나오면 거기서 멈춤 → 이어서 한 번 더 */
@@ -1343,7 +1359,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       top: st.discard[st.discard.length - 1], discardTop: st.discard.slice(-5), discardCount: st.discard.length,
       drawCount: st.draw.length, eff: Object.assign({}, st.eff), attack: st.attack, dir: st.dir, cur: st.cur,
       turnId: st.turnId, turnStart: st.turnStart, over: st.over, ranks: st.ranks.slice(), deckSize: st.deckSize,
-      stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver,
+      stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver, extraDecks: st.extraDecks || 0,
       lastAttacker: st.lastAttacker, seal: st.seal ? Object.assign({}, st.seal) : null, augRounds: st.augRounds,
       mods: me ? modsFor(st, me) : {}, choice: me && me.choice ? Object.assign({}, me.choice) : null,
       phase: ph ? { no: ph.no, start: ph.start, grades: ph.grades[pid] ? ph.grades[pid].slice() : null, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,
@@ -1766,6 +1782,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     { k: 'anyAfterJoker', l: '조커 다음엔 아무 카드' }, { k: 'sevenAnytime', l: '7은 언제든 낼 수 있음' },
     { k: 'finishOnSpecial', l: '특수 카드로 끝내기 허용' },
     { k: 'autoRecycle', l: '버린 카드 자동 회수 (최근 한 바퀴만 남김)' },
+    { k: 'extraDeck', l: '카드가 모자라면 새 덱 추가 (최대 5덱)' },
     { h: '화면' }, { k: '_fast', l: 'AI 빠르게' }
   ];
   function buildOpts() {
@@ -1848,6 +1865,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       ['마지막 카드', cfg.finishOnSpecial ? '특수 카드로 끝내도 됨' : '특수 카드로는 끝낼 수 없음', true],
       ['증강', cfg.augments ? `시작 때 3택1 한 번 — 칸마다 등급을 따로 뽑음(실버 ${Math.round(cfg.augChance[0] * 100)}% · 골드 ${Math.round(cfg.augChance[1] * 100)}% · 프리즘 ${Math.round(cfg.augChance[2] * 100)}%), 카드마다 새로고침 1회(같은 등급 안에서)` : '끔', cfg.augments],
       ['증강 카드', cfg.augments && cfg.augCards ? `덱에 증강 카드 섞음 (2~5명 3장, 6~10명 5장) — 뽑으면 공개하고 랜덤 증강(같은 확률). 내 차례에 1장 뽑다 나오면 이어서 한 번 더, 공격으로 받다 나오면 장수는 그대로 채움` : '없음', cfg.augments && cfg.augCards],
+      ['새 덱', cfg.extraDeck ? '뽑을 카드가 하나도 없으면(모두 손패에 있으면) 새 덱 한 벌을 섞어 넣음 — 최대 5덱까지' : '추가 안 함 — 카드가 없으면 그만큼 못 받음', cfg.extraDeck],
       ['버린 카드', cfg.autoRecycle ? '최근 한 바퀴(남은 인원 수만큼)만 남기고, 오래된 카드는 매 턴 섞어서 뽑는 더미 아래로 — 공격을 받을 때 더미가 모자라지 않게' : '뽑는 더미가 바닥나면 그때 섞어서 재활용', true],
       ['턴 제한', cfg.turnSec ? `${cfg.turnSec}초 (넘기면 자동으로 뽑기)` : '없음', true]
     ];
@@ -2342,6 +2360,8 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
           $('#pileDraw').animate([{ transform: 'translate(-50%,-50%) rotate(0)' }, { transform: 'translate(-50%,-50%) rotate(-8deg)' }, { transform: 'translate(-50%,-50%) rotate(8deg)' }, { transform: 'translate(-50%,-50%) rotate(0)' }], { duration: 500 });
           break;
         case 'timeout': log(`${nm(e.pid)} 시간 초과`, 'sys'); break;
+        case 'newDeck': banner(`🃏 카드가 모자라서 새 덱 추가! (+${e.n}장)`, '#ffd43b'); SFX.shuffle(); log(`🃏 모든 카드가 손패에 있어서 새 덱 ${e.n}장을 섞어 넣었어요 (${e.k}번째 추가)`, 'hot');
+          $('#pileDraw').animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-50%) scale(1.2)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 500 }); break;
         case 'recycle': { const from = centerOf($('#pileDiscard')), to = centerOf($('#pileDraw')); for (let i = 0; i < Math.min(e.n, 2); i++) ghost(from, to, { delay: 250 + i * 70, scale: 0.95, dur: 380 }); break; }
         case 'net': if (e.kind === 'drop') { banner(`🔌 ${p.name} 연결 끊김 — AI가 대신해요`, '#adb5bd'); log(`🔌 ${nm(e.pid)} 연결 끊김 — AI가 이어서 해요`, 'sys'); } else { banner(`🔌 ${p.name} 돌아왔어요!`, '#8ce99a'); log(`🔌 ${nm(e.pid)} 다시 연결됨`, 'sys'); } break;
         case 'augPhase': banner('✨ 증강 선택!', '#ffd43b'); SFX.augPhase(); log('✨ 증강 선택 — 칸마다 등급이 달라요', 'hot'); break;
@@ -2896,7 +2916,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         draw: new Array(v.drawCount).fill(-1), discard, removed: [], eff: v.eff, attack: v.attack, dir: v.dir, cur: v.cur,
         turnId: v.turnId, turnStart: t(v.turnStart), over: v.over, ranks: v.ranks, deckSize: v.deckSize, ver: v.ver,
         stats: Object.assign({}, v.stats, { startAt: t(v.stats.startAt), endAt: t(v.stats.endAt) }),
-        phase: ph, seal: v.seal, lastAttacker: v.lastAttacker, stalemate: v.stalemate, augRounds: v.augRounds
+        phase: ph, seal: v.seal, lastAttacker: v.lastAttacker, stalemate: v.stalemate, augRounds: v.augRounds, extraDecks: v.extraDecks
       };
     },
     sendAct(a) {
