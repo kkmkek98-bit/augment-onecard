@@ -3,7 +3,7 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright-core');
 const path = require('path'); const file = 'file://' + path.resolve(process.argv[2]);
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
-  const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
+  const p = await b.newPage({ viewport: { width: 1600, height: 1000 } }); await p.route('https://unpkg.com/**', r => r.fulfill({ contentType: 'application/javascript', body: require('fs').readFileSync(require('path').join(__dirname, 'peerjs.min.js'), 'utf8') }));
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); if (m.text().startsWith('ACT')) console.log(m.text()); });
   let fails = 0; const ok = (n, c) => { console.log((c ? '  ✓ ' : '  ✗ ') + n); if (!c) fails++; };
   await p.goto(file + '?fast=1&n=4');
@@ -71,8 +71,9 @@ const path = require('path'); const file = 'file://' + path.resolve(process.argv
   ok('고르기: 1장 버림', await p.evaluate(c => !__aoc.st.players[0].hand.includes(c) && !__aoc.st.players[0].choice, c0));
   // 투시: 비공개 보기 창
   await setup(['xray']);
-  await p.click('#augList [data-use="xray"]'); await p.click('.seat >> nth=0'); await p.waitForTimeout(2200);
-  ok('투시 창', await p.isVisible('#peekBox'));
+  await p.click('#augList [data-use="xray"]'); await p.click('.seat >> nth=0');
+  let pk = false; for (let i = 0; i < 24 && !pk; i++) { await p.waitForTimeout(250); pk = await p.isVisible('#peekBox'); }
+  ok('투시 창 (스플래시 뒤에)', pk);
   await p.screenshot({ path: 'shots/aug_peek.png' });
   const cc = await p.evaluate(() => ({ c: OneCard.checkCards(__aoc.st), e: __aoc.table.errors.slice(0, 3) }));
   if (!cc.c.ok || cc.e.length) console.log('DBG', JSON.stringify(cc));

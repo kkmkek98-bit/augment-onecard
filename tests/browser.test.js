@@ -5,7 +5,7 @@ const path=require('path'); const file='file://'+path.resolve(process.argv[2]);
   const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--autoplay-policy=no-user-gesture-required']});
   let fails=0;
   for (const n of (process.env.NS||'4,10').split(',').map(Number)) {
-    const page=await browser.newPage({viewport:{width:1600,height:1000}});
+    const page=await browser.newPage({viewport:{width:1600,height:1000}}); await page.route('https://unpkg.com/**', r => r.fulfill({ contentType: 'application/javascript', body: require('fs').readFileSync(require('path').join(__dirname, 'peerjs.min.js'), 'utf8') }));
     const errs=[]; page.on('console',m=>{if(m.type()==='error')errs.push(m.text())}); page.on('pageerror',e=>errs.push(e.message));
     await page.goto(`${file}?bot=1&auto=1&fast=1&n=${n}`);
     await page.waitForTimeout(6000);
@@ -21,7 +21,7 @@ const path=require('path'); const file='file://'+path.resolve(process.argv[2]);
     await page.close();
   }
   // 사람 화면 (로비, 내 차례)
-  const page=await browser.newPage({viewport:{width:1600,height:1000}});
+  const page=await browser.newPage({viewport:{width:1600,height:1000}}); await page.route('https://unpkg.com/**', r => r.fulfill({ contentType: 'application/javascript', body: require('fs').readFileSync(require('path').join(__dirname, 'peerjs.min.js'), 'utf8') }));
   const errs=[]; page.on('pageerror',e=>errs.push(e.message));
   await page.goto(file); await page.waitForTimeout(400); await page.screenshot({path:'shots/lobby.png'});
   await page.click('#btnStart'); await page.waitForTimeout(4500);
@@ -35,7 +35,7 @@ const path=require('path'); const file='file://'+path.resolve(process.argv[2]);
 // 손패 많이 쌓였을 때 화면 (파산 없음 확인용)
 (async()=>{ if(!process.env.BIG) return;
   const { chromium } = require('/opt/node-tools/node_modules/playwright-core');
-  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const p=await b.newPage({viewport:{width:1600,height:1000}});
+  const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'}); const p=await b.newPage({viewport:{width:1600,height:1000}}); await p.route('https://unpkg.com/**', r => r.fulfill({ contentType: 'application/javascript', body: require('fs').readFileSync(require('path').join(__dirname, 'peerjs.min.js'), 'utf8') }));
   await p.goto('file://'+require('path').resolve(process.argv[2])+'?auto=1&fast=1&n=4'); await p.waitForTimeout(5000);
   await p.evaluate(()=>{const s=__aoc.st; s.table=null; __aoc.table.paused=true; const me=s.players[0]; while(me.hand.length<32&&s.draw.length) me.hand.push(s.draw.pop()); s.cur=0; __aoc.render();});
   await p.waitForTimeout(800); await p.screenshot({path:'shots/bighand.png'}); await b.close();

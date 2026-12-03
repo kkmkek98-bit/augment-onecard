@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>증강 원카드</title>
+<script defer src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <style>
 :root{--navy:#1d2452;--navy2:#141a3a;--ink:#1d2452;--line:4px solid #1d2452;--gold:#ffd43b;--red:#e03131}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -264,6 +265,34 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 #peekBox .pc .card{position:relative;width:70px;height:101px;transform:none}
 #peekBox .pc .card .idx b{font-size:17px}#peekBox .pc .card .idx i{font-size:14px}#peekBox .pc .card .pip span{font-size:15px!important}
 #peekBox .pc .card.took{box-shadow:0 0 0 4px #40c057}
+
+/* ---------- 멀티 ---------- */
+#room,#join{display:flex;align-items:center;justify-content:center}
+#roomCard{width:1460px;height:900px;background:#fff;border:6px solid var(--navy);border-radius:32px;box-shadow:0 12px 0 var(--navy),0 30px 60px rgba(0,0,0,.5);padding:24px 32px;display:flex;flex-direction:column;gap:16px}
+.rTop{display:flex;align-items:center;gap:24px}
+.rTop h1{font-size:44px;font-weight:900;color:var(--navy);white-space:nowrap}
+.rTop h1 span{color:#7048e8;letter-spacing:4px}
+.rLink{flex:1;display:flex;gap:10px;align-items:center}
+.rLink input{flex:1;border:3px solid var(--navy);border-radius:12px;padding:8px 12px;font-size:16px;font-weight:700;font-family:inherit;background:#f1f3f5;color:#343a40}
+#rSeats{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:auto}
+.rs{display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--navy);border-radius:12px;padding:5px 10px 5px 5px;font-size:17px;color:var(--navy);white-space:nowrap;overflow:hidden}
+.rs.ai{background:#f1f3f5;border-style:dashed}
+.rs i{width:30px;height:30px;border-radius:50%;border:2px solid var(--navy);color:#fff;font-style:normal;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+#rOpts .opts{flex:1;min-height:0}
+.chatList{flex:1;min-height:0;overflow-y:auto;background:#fff;border:3px solid var(--navy);border-radius:12px;padding:6px 8px;font-size:14px;font-weight:700;color:#343a40;line-height:1.5}
+.chatList .ln,#chatBody .ln{padding:2px 0;border-bottom:1px dashed #e9ecef}
+.chatList .ln.sys,#chatBody .ln.sys{color:#868e96}
+.chatList .who,#chatBody .who{display:inline-block;min-width:20px;text-align:center;border-radius:6px;color:#fff;font-size:12px;padding:0 4px;margin-right:4px;border:2px solid var(--navy)}
+.chatIn{display:flex;gap:6px}
+.chatIn input{flex:1;border:3px solid var(--navy);border-radius:10px;padding:6px 8px;font-size:14px;font-family:inherit;font-weight:700}
+#chatBody{flex:1;min-height:0;border-top:3px solid var(--navy);overflow-y:auto;padding:8px 10px;font-size:14px;font-weight:700;color:#343a40;line-height:1.5}
+#joinCard{width:560px;background:#fff;border:6px solid var(--navy);border-radius:32px;box-shadow:0 12px 0 var(--navy);padding:34px 40px;display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center}
+#joinCard h1{font-size:50px;font-weight:900;color:var(--navy)}
+#joinCard h2{font-size:34px;font-weight:900;color:#7048e8;letter-spacing:3px}
+#joinCard .field{width:100%}
+#netBanner{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:150;background:#fff;border:4px solid var(--navy);border-radius:14px;padding:6px 18px;font-size:17px;font-weight:900;color:var(--navy);box-shadow:0 4px 0 var(--navy)}
+#netBanner.bad{background:#fff5f5;color:#e03131;border-color:#e03131}
+.seat .tag.away{background:#495057}
 </style>
 </head>
 <body>
@@ -278,16 +307,17 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         <div class="field">이름 <input id="inName" type="text" maxlength="8" placeholder="닉네임"></div>
         <div class="field">AI 인원 <div class="stepper"><button class="jelly sm w" id="aiMinus">−</button><b id="aiN">3</b><button class="jelly sm w" id="aiPlus">＋</button></div><span class="note">(총 2~10명)</span></div>
         <div id="seatPreview"></div>
-        <div class="note" style="margin-top:auto">멀티플레이(초대 링크)는 3단계에서 추가됩니다.</div>
+        <div class="note" style="margin-top:auto">🏠 방 만들기 → 초대 링크를 복사해 공유하면 친구들이 바로 들어와요. 빈자리는 AI가 채워요.</div>
       </div>
-      <div class="lcol" style="flex:1.4">
+      <div class="lcol" style="flex:1.4" id="lobbyOptsHome">
         <h2>⚙️ 방장 옵션 <span class="note">— 게임 중 "규칙" 버튼에서 확인</span></h2>
         <div class="opts" id="opts"></div>
       </div>
     </div>
     <div class="lbtns">
       <button class="jelly w" id="btnRules0">📜 규칙 보기</button>
-      <button class="jelly g" id="btnStart">▶ 게임 시작</button>
+      <button class="jelly y" id="btnHost">🏠 방 만들기</button>
+      <button class="jelly g" id="btnStart">▶ 혼자 하기 (AI)</button>
     </div>
   </div>
 </section>
@@ -329,13 +359,39 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     <div id="logWrap" class="panel">
       <div id="tabs"><button class="on" data-tab="log">로그</button><button data-tab="chat">채팅<span class="dot hidden" id="chatDot"></span></button></div>
       <div id="logBody"></div>
-      <div id="chatRow" class="hidden"><input id="chatIn" maxlength="60" placeholder="멀티플레이에서 사용할 수 있어요" disabled><button class="jelly sm" disabled>전송</button></div>
+      <div id="chatBody" class="hidden"></div>
+      <div id="chatRow" class="hidden"><input id="chatIn" maxlength="60" placeholder="멀티플레이에서 사용할 수 있어요" disabled><button class="jelly sm" id="chatSend" disabled>전송</button></div>
     </div>
   </aside>
   <div id="fx"></div>
 </section>
 
+<section id="room" class="screen hidden">
+  <div id="roomCard">
+    <div class="rTop"><h1>🏠 방 <span id="rCode">-----</span></h1>
+      <div class="rLink"><input id="rLink" readonly><button class="jelly sm y" id="rCopy">🔗 링크 복사</button></div></div>
+    <div class="lrow">
+      <div class="lcol" style="flex:.9"><h2>👥 자리 <span class="note" id="rCount"></span></h2><div id="rSeats"></div>
+        <div class="field" id="rTotalRow" style="margin-top:auto">총 인원 <span class="note">(빈자리는 AI)</span><div class="stepper"><button class="jelly sm w" id="rMinus">−</button><b id="rTotal">4</b><button class="jelly sm w" id="rPlus">＋</button></div></div></div>
+      <div class="lcol" style="flex:1.3"><h2>⚙️ 규칙</h2><div id="rOpts" style="min-height:0;flex:1;display:flex;flex-direction:column"></div></div>
+      <div class="lcol" style="flex:.8"><h2>💬 채팅</h2><div id="rChat" class="chatList"></div><div class="chatIn"><input id="rChatIn" maxlength="60" placeholder="메시지 (엔터)"><button class="jelly sm" id="rChatSend">전송</button></div></div>
+    </div>
+    <div class="lbtns"><button class="jelly w" id="rLeave">나가기</button><button class="jelly g" id="rStart">▶ 게임 시작</button><div id="rWait" class="hidden" style="font-size:24px;font-weight:900;color:var(--navy);align-self:center">⏳ 방장이 시작하길 기다리는 중…</div></div>
+  </div>
+</section>
+<section id="join" class="screen hidden">
+  <div id="joinCard">
+    <h1>🃏 <span style="color:#7048e8">증강</span> 원카드</h1>
+    <div class="note">초대받은 방</div>
+    <h2 id="jCode">방 -----</h2>
+    <div class="field">이름 <input id="jName" type="text" maxlength="8" placeholder="닉네임"></div>
+    <button class="jelly g" id="jGo" style="font-size:26px;padding:12px 40px">참가하기</button>
+    <div id="jMsg" class="note" style="min-height:20px;font-size:15px"></div>
+    <button class="jelly sm w" id="jBack">혼자 하기로</button>
+  </div>
+</section>
 <section id="result" class="screen hidden"><div id="resCard"></div></section>
+<div id="netBanner" class="hidden"></div>
 <div id="modal" class="hidden"><div id="modalBox"></div></div>
 
 </div></div>

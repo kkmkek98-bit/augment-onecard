@@ -899,12 +899,12 @@
       stats: JSON.parse(JSON.stringify(st.stats)), stalemate: st.stalemate, ver: st.ver,
       lastAttacker: st.lastAttacker, seal: st.seal ? Object.assign({}, st.seal) : null, augRounds: st.augRounds,
       mods: me ? modsFor(st, me) : {}, choice: me && me.choice ? Object.assign({}, me.choice) : null,
-      phase: ph ? { no: ph.no, grades: ph.grades[pid] ? ph.grades[pid].slice() : null, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,
+      phase: ph ? { no: ph.no, start: ph.start, grades: ph.grades[pid] ? ph.grades[pid].slice() : null, dl: ph.dl, offers: ph.offers[pid] ? ph.offers[pid].slice() : null,
         rerolled: ph.rerolled[pid] ? ph.rerolled[pid].slice() : null, done: Object.assign({}, ph.done) } : null,
       players: st.players.map(p => ({
         id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, count: p.hand.length,
         status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl } : null,
-        augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice
+        augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away
       }))
     };
   }

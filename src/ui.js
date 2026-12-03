@@ -19,7 +19,7 @@
     name: store.get('name', ''), aiN: store.get('aiN', 3),
     cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); if (store.get('cfgv', 1) < 2) { delete c.limit; store.set('cfg', c); store.set('cfgv', 2); } return c; })()),
     personas: store.get('personas', []), fast: store.get('fast', false),
-    vol: store.get('vol', 0.6), mute: store.get('mute', false)
+    vol: store.get('vol', 0.6), mute: store.get('mute', false), roomTotal: store.get('roomTotal', 4)
   };
   if (params.get('n')) S.aiN = Math.max(1, Math.min(9, (+params.get('n') || 4) - 1));
   if (params.get('fast') === '1') S.fast = true;
@@ -28,7 +28,7 @@
   let st = null, table = null, me = 0, loopId = 0, dealing = false, scale = 1, resultShown = false, warned1 = false;
   const handEls = new Map();
   const seatEls = [];
-  window.__aoc = { get st() { return st; }, get table() { return table; }, errors: [], startGame: () => startGame(), render: () => render() };
+  window.__aoc = { get st() { return st; }, get table() { return table; }, get me() { return me; }, get net() { return NET; }, errors: [], startGame: () => startGame(), render: () => render() };
   window.addEventListener('error', e => window.__aoc.errors.push(String(e.message)));
 
   /* ---------------- 화면 맞춤 ---------------- */
@@ -181,6 +181,7 @@
     }
   }
   function saveLobby() {
+    if (typeof NET !== 'undefined' && NET.role === 'host' && NET.inRoom) setTimeout(() => NET.broadcastRoom(), 0);
     store.set('name', S.name); store.set('aiN', S.aiN); store.set('cfg', S.cfg); store.set('personas', S.personas); store.set('fast', S.fast);
   }
   $('#inName').value = S.name;
@@ -188,6 +189,7 @@
   $('#aiMinus').onclick = () => { S.aiN = Math.max(1, S.aiN - 1); saveLobby(); buildSeatPreview(); SFX.click(); };
   $('#aiPlus').onclick = () => { S.aiN = Math.min(9, S.aiN + 1); saveLobby(); buildSeatPreview(); SFX.click(); };
   $('#btnStart').onclick = () => { SFX.init(); startGame(); };
+  $('#btnHost').onclick = () => { SFX.init(); NET.createRoom(); };
   $('#btnRules0').onclick = () => showRules(S.cfg);
   buildOpts(); buildSeatPreview();
 
@@ -197,7 +199,7 @@
   function closeModal() { $('#modal').classList.add('hidden'); $('#modalBox').innerHTML = ''; modalKind = null; }
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && modalKind !== 'suit') closeModal(); });
 
-  function showRules(cfg) {
+  function rulesHTML(cfg) {
     const on = v => v ? '' : ' class="off"';
     const rows = [
       ['덱', `트럼프 52장${cfg.jokers ? ' + 조커 2장 = 54장' : ' (조커 없음)'}`, true],
@@ -223,7 +225,10 @@
       ['증강 카드', cfg.augments && cfg.augCards ? `덱에 증강 카드 섞음 (2~5명 3장, 6~10명 5장) — 뽑으면 공개하고 랜덤 증강(같은 확률). 내 차례에 1장 뽑다 나오면 이어서 한 번 더, 공격으로 받다 나오면 장수는 그대로 채움` : '없음', cfg.augments && cfg.augCards],
       ['턴 제한', cfg.turnSec ? `${cfg.turnSec}초 (넘기면 자동으로 뽑기)` : '없음', true]
     ];
-    openModal(`<h2>📜 현재 적용 규칙</h2><table class="rules">${rows.map(r => `<tr><th>${r[0]}</th><td${on(r[2])}>${r[1]}</td></tr>`).join('')}</table>
+    return `<table class="rules">${rows.map(r => `<tr><th>${r[0]}</th><td${on(r[2])}>${r[1]}</td></tr>`).join('')}</table>`;
+  }
+  function showRules(cfg) {
+    openModal(`<h2>📜 현재 적용 규칙</h2>${rulesHTML(cfg)}
       <div class="note" style="margin-top:8px">줄 그어진 항목은 꺼진 규칙입니다.</div><div class="mrow"><button class="jelly" id="mClose">닫기</button></div>`);
     $('#mClose').onclick = closeModal;
   }
@@ -246,57 +251,85 @@
   $('#btnRules').onclick = () => showRules(st ? st.cfg : S.cfg);
   $('#btnSet').onclick = showSettings;
   $('#btnExit').onclick = () => {
-    openModal(`<h2>로비로 나갈까요?</h2><div class="note">진행 중인 게임은 사라집니다.</div><div class="mrow"><button class="jelly w" id="mNo">계속하기</button><button class="jelly r" id="mYes">나가기</button></div>`);
-    $('#mNo').onclick = closeModal; $('#mYes').onclick = () => { closeModal(); toLobby(); };
+    openModal(`<h2>${NET.role === 'solo' ? '로비로 나갈까요?' : NET.role === 'host' ? '방을 닫고 나갈까요?' : '방에서 나갈까요?'}</h2><div class="note">${NET.role === 'host' ? '방장이 나가면 모두의 게임이 끝납니다.' : NET.role === 'client' ? '내 자리는 AI가 이어서 합니다.' : '진행 중인 게임은 사라집니다.'}</div><div class="mrow"><button class="jelly w" id="mNo">계속하기</button><button class="jelly r" id="mYes">나가기</button></div>`);
+    $('#mNo').onclick = closeModal; $('#mYes').onclick = () => { closeModal(); NET.leave(); toLobby(); };
   };
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
     const chat = b.dataset.tab === 'chat';
     $('#chatRow').classList.toggle('hidden', !chat);
     $('#logBody').style.display = chat ? 'none' : '';
-    if (chat) { $('#chatDot').classList.add('hidden'); if (!$('#chatEmpty')) { } }
+    $('#chatBody').classList.toggle('hidden', !chat);
+    if (chat) { $('#chatDot').classList.add('hidden'); $('#chatBody').scrollTop = $('#chatBody').scrollHeight; if (NET.role !== 'solo') $('#chatIn').focus(); }
   });
 
   /* ---------------- 게임 시작/종료 ---------------- */
+  function showScreen(id) {
+    ['#lobby', '#room', '#join', '#game', '#result'].forEach(q => $(q).classList.toggle('hidden', q !== id));
+  }
   function toLobby() {
     clearInterval(loopId); loopId = 0; st = null; table = null; resultShown = false;
-    $('#game').classList.add('hidden'); $('#result').classList.add('hidden'); $('#lobby').classList.remove('hidden');
+    if (NET.role !== 'solo') NET.leave();
+    showScreen('#lobby');
   }
+  function stopGame() { clearInterval(loopId); loopId = 0; st = null; table = null; resultShown = false; }
   function startGame() {
+    NET.role = 'solo';
     const specs = [{ name: S.name || '나', isAI: BOT, persona: 'safe', color: COLORS[0] }];
     for (let i = 0; i < S.aiN; i++) {
       let p = S.personas[i] || 'rand';
       if (p === 'rand') p = PERSONAS[Math.floor(Math.random() * 3)];
       specs.push({ name: AI_NAMES[i], isAI: true, persona: p, color: COLORS[i + 1] });
     }
-    me = 0;
+    beginGame(specs, S.cfg, 0);
+  }
+  // 방장/혼자: 실제 상태와 진행기를 만든다
+  function beginGame(specs, cfg, meIdx, onReady) {
+    me = meIdx;
     const seed = (Math.random() * 2147483647) | 0;
-    st = E.createGame(S.cfg, specs, seed, performance.now());
+    st = E.createGame(cfg, specs, seed, performance.now());
     table = new E.Table(st, { seed: seed ^ 0x2f6b1d });
     applySpeed();
-    table.on(onEvents);
-    resultShown = false;
-    $('#lobby').classList.add('hidden'); $('#result').classList.add('hidden'); $('#game').classList.remove('hidden');
-    $('#logBody').innerHTML = ''; $('#fx').innerHTML = ''; $('#banner').innerHTML = '';
-    handEls.forEach(el => el.remove()); handEls.clear();
-    buildSeats();
-    log(`게임 시작! ${specs.length}명 · 시작 손패 ${st.players[0].hand.length}장`, 'sys');
-    dealing = true; render();
+    table.on(evs => { onEvents(evs); if (NET.role === 'host') NET.pushAll(evs); });
+    prepScreen(specs.length);
     introAnim(() => {
       dealing = false; render(true);
       st.turnStart = performance.now(); st.stats.startAt = st.turnStart; warned1 = false;
       if (st.phase) { st.phase.start = st.turnStart; st.phase.dl = st.turnStart + st.cfg.augPickSec * 1000; }
-      mode = null; lastPhaseNo = 0;
-      log(`${nm(st.cur)} 먼저 시작`, 'sys');
-      if (st.cur === me) SFX.turn();
-      clearInterval(loopId);
-      loopId = setInterval(loop, 80);
+      afterIntro();
+      if (onReady) onReady();
     });
   }
+  // 참가자: 방장이 보내 준 시점으로 화면만 그린다
+  function beginClientGame(view, now) {
+    me = view.me; table = null;
+    st = NET.stFromView(view, now);
+    prepScreen(view.players.length);
+    introAnim(() => { dealing = false; render(true); afterIntro(); });
+  }
+  function prepScreen(n) {
+    resultShown = false; mode = null; lastPhaseNo = 0;
+    showScreen('#game');
+    $('#logBody').innerHTML = ''; $('#fx').innerHTML = ''; $('#banner').innerHTML = ''; $('#splash').innerHTML = '';
+    handEls.forEach(el => el.remove()); handEls.clear();
+    buildSeats();
+    $('#chatIn').disabled = NET.role === 'solo'; $('#chatSend').disabled = NET.role === 'solo';
+    $('#chatIn').placeholder = NET.role === 'solo' ? '멀티플레이에서 사용할 수 있어요' : '메시지 (엔터로 전송)';
+    log(`게임 시작! ${n}명 · 시작 손패 ${st.players[me].hand.length}장${NET.role !== 'solo' ? ` · 방 ${NET.code}` : ''}`, 'sys');
+    dealing = true; render();
+  }
+  function afterIntro() {
+    mode = null; lastPhaseNo = 0;
+    log(`${nm(st.cur)} 먼저 시작`, 'sys');
+    if (st.cur === me) SFX.turn();
+    clearInterval(loopId);
+    loopId = setInterval(loop, 80);
+  }
   function loop() {
-    if (!st || !table) return;
+    if (!st) return;
     const now = performance.now();
-    try { if (!dealing) table.step(now); } catch (e) { console.error(e); window.__aoc.errors.push(e.message); }
+    try { if (!dealing && table) table.step(now); } catch (e) { console.error(e); window.__aoc.errors.push(e.message); }
+    if (NET.role === 'client' && !dealing) NET.clientTick(now);
     updateTimers(now);
   }
 
@@ -345,6 +378,7 @@
       el.querySelector('.cnt').classList.toggle('warn', shown >= (v.cfg.limit > 0 ? v.cfg.limit - 4 : 15));
       el.querySelector('.minis').innerHTML = Array.from({ length: Math.min(4, Math.ceil(shown / 3)) }, (_, i) => `<span style="left:${4 + i * 4}px;top:${-i * 1}px"></span>`).join('');
       el.querySelector('.stw').innerHTML = p.status === 'done' ? `<div class="st done">${p.place}등</div>` : p.status === 'bankrupt' ? '<div class="st bk">파산</div>' : '';
+      const tg = el.querySelector('.tag'); const tgt = p.away ? '🔌 끊김 · AI 대신' : p.isAI ? 'AI · ' + E.PERSONA[p.persona] : '사람'; if (tg.textContent !== tgt) { tg.textContent = tgt; tg.className = 'tag ' + (p.away ? 'away' : p.isAI ? p.persona : 'me'); }
       el.querySelector('.sAugs').innerHTML = p.augs.map(a => `<span class="g-${E.AUGS[a.id].g}${E.AUGS[a.id].kind === 'active' && a.uses <= 0 ? ' u' : ''}" title="${E.AUGS[a.id].name} — ${E.AUGS[a.id].desc}">${AUG_ICON[a.id] || '✨'}</span>`).join('');
       el.classList.toggle('pick', !!(mode && mode.kind === 'target' && p.status === 'playing'));
       el.querySelector('.ocw').innerHTML = p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : '') : '';
@@ -471,7 +505,9 @@
     send({ t: 'play', card: id });
   }
   function send(a) {
-    if (!st || !table) return;
+    if (!st) return;
+    if (NET.role === 'client') { NET.sendAct(a); return; }
+    if (!table) return;
     const r = table.act(me, a, performance.now());
     if (!r.ok) { SFX.bad(); log('⚠ ' + r.err, 'sys'); }
   }
@@ -657,6 +693,7 @@
           $('#pileDraw').animate([{ transform: 'translate(-50%,-50%) rotate(0)' }, { transform: 'translate(-50%,-50%) rotate(-8deg)' }, { transform: 'translate(-50%,-50%) rotate(8deg)' }, { transform: 'translate(-50%,-50%) rotate(0)' }], { duration: 500 });
           break;
         case 'timeout': log(`${nm(e.pid)} 시간 초과`, 'sys'); break;
+        case 'net': if (e.kind === 'drop') { banner(`🔌 ${p.name} 연결 끊김 — AI가 대신해요`, '#adb5bd'); log(`🔌 ${nm(e.pid)} 연결 끊김 — AI가 이어서 해요`, 'sys'); } else { banner(`🔌 ${p.name} 돌아왔어요!`, '#8ce99a'); log(`🔌 ${nm(e.pid)} 다시 연결됨`, 'sys'); } break;
         case 'augPhase': banner('✨ 증강 선택!', '#ffd43b'); SFX.augPhase(); log('✨ 증강 선택 — 칸마다 등급이 달라요', 'hot'); break;
         case 'augPhaseEnd': log('증강 선택 끝! 게임 계속', 'sys'); break;
         case 'augGain': {
@@ -920,6 +957,382 @@
     setTimeout(() => { d.remove(); popStack[pid] = Math.max(0, popStack[pid] - 1); }, 1650);
   }
 
+  /* ===================== 멀티플레이 (PeerJS, 방장 권위) =====================
+   * 방장: 진짜 상태(st)와 Table을 가진다. 판정·셔플·분배·증강 추첨 전부 방장.
+   * 참가자: "이거 할게" 요청만 보낸다. 방장은 사람마다 viewFor(자기 손패만) + 걸러낸 이벤트를 보낸다.
+   * 하트비트 2초, 9초 무응답이면 AI가 이어받고, 다시 들어오면 돌려준다.
+   */
+  const NET = {
+    role: 'solo', peer: null, code: '', inRoom: false, inGame: false,
+    members: [],          // 방장: [{token, name, conn, lastSeen, pid, host, away}]
+    hostConn: null, lastHost: 0, offset: 0, lastVer: -1, lastActVer: -1, actPending: false, myToken: '',
+    roomState: null, hbId: 0, chatAt: 0, reconnTimer: 0, rx: [],
+    peerId(code) { return 'aoc-onecard-' + code; },
+    peerOpts() {
+      if (params.get('peerhost')) return { host: params.get('peerhost'), port: +(params.get('peerport') || 9000), path: '/', secure: false, debug: 0, config: { iceServers: [] } };
+      return {
+        debug: 0, config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+            { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+            { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+          ]
+        }
+      };
+    },
+    token() {
+      let t = store.get('tok', '');
+      if (!t) { t = Math.random().toString(36).slice(2, 12); store.set('tok', t); }
+      return t;
+    },
+    newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 5; i++) c += a[Math.floor(Math.random() * a.length)]; return c; },
+    inviteLink() { return location.origin + location.pathname + '?room=' + this.code + (params.get('peerhost') ? `&peerhost=${params.get('peerhost')}&peerport=${params.get('peerport') || 9000}` : ''); },
+    banner(text, kind) {
+      const b = $('#netBanner');
+      if (!text) { b.classList.add('hidden'); return; }
+      b.textContent = text; b.className = kind || ''; b.classList.remove('hidden');
+    },
+    noPeerLib() { return typeof window.Peer !== 'function'; },
+
+    /* ---------------- 방장 ---------------- */
+    createRoom(tries) {
+      if (this.noPeerLib()) { openModal('<h2>멀티플레이를 쓸 수 없어요</h2><div class="note">PeerJS를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div><div class="mrow"><button class="jelly" id="mClose">닫기</button></div>'); $('#mClose').onclick = closeModal; return; }
+      this.leave();
+      this.role = 'host'; this.code = this.newCode(); this.myToken = this.token();
+      this.members = [{ token: this.myToken, name: S.name || '방장', conn: null, lastSeen: performance.now(), host: true }];
+      this.banner('방을 만드는 중…');
+      const peer = this.peer = new window.Peer(this.peerId(this.code), this.peerOpts());
+      peer.on('open', () => { this.banner(''); this.enterRoom(); this.startHB(); });
+      peer.on('connection', conn => this.onConn(conn));
+      peer.on('error', e => {
+        if (e.type === 'unavailable-id' && (tries || 0) < 3) { this.createRoom((tries || 0) + 1); return; }
+        if (e.type === 'peer-unavailable') return;
+        this.banner('연결 오류: ' + (e.type || e.message), 'bad');
+      });
+      peer.on('disconnected', () => { if (this.role === 'host') { this.banner('시그널 서버와 끊김 — 다시 연결 중…', 'bad'); try { peer.reconnect(); } catch (e) { } } });
+    },
+    onConn(conn) {
+      conn.on('data', d => this.hostRecv(conn, d));
+      conn.on('close', () => { const m = this.members.find(x => x.conn === conn); if (m) m.conn = null; });
+      conn.on('error', () => { });
+    },
+    hostRecv(conn, d) {
+      if (!d || typeof d !== 'object') return;
+      let m = this.members.find(x => x.conn === conn);
+      if (d.t === 'hello') {
+        const tok = String(d.token || '').slice(0, 20);
+        const name = String(d.name || '손님').replace(/[<>]/g, '').trim().slice(0, 8) || '손님';
+        const old = this.members.find(x => x.token === tok);
+        if (old) { // 다시 들어옴
+          old.conn = conn; old.lastSeen = performance.now();
+          if (st && this.inGame && old.pid != null && st.players[old.pid]) {
+            const p = st.players[old.pid];
+            if (p.away) { p.away = false; p.isAI = false; this.sysEvent({ t: 'net', kind: 'back', pid: old.pid }); }
+            this.send(conn, { t: 'start', view: E.viewFor(st, old.pid), now: performance.now(), code: this.code });
+          } else this.broadcastRoom();
+          return;
+        }
+        if (this.inGame) { this.send(conn, { t: 'reject', msg: '게임이 진행 중이에요. 이번 판이 끝나면 다시 들어와 주세요.' }); setTimeout(() => conn.close(), 500); return; }
+        if (this.members.length >= 10) { this.send(conn, { t: 'reject', msg: '방이 꽉 찼어요 (최대 10명).' }); setTimeout(() => conn.close(), 500); return; }
+        let nm2 = name, k = 2; while (this.members.some(x => x.name === nm2)) nm2 = name.slice(0, 6) + k++;
+        this.members.push({ token: tok, name: nm2, conn, lastSeen: performance.now() });
+        this.addChat({ sys: true, text: `${nm2} 님이 들어왔어요` }, true);
+        this.broadcastRoom();
+        return;
+      }
+      if (!m) return;
+      m.lastSeen = performance.now();
+      if (d.t === 'hb') return;
+      if (d.t === 'chat') {
+        const now = performance.now();
+        if (m.chatAt && now - m.chatAt < 400) return;
+        m.chatAt = now;
+        const text = String(d.text || '').slice(0, 60).trim(); if (!text) return;
+        const idx = this.members.indexOf(m);
+        this.addChat({ name: m.name, color: COLORS[idx % 10], seat: idx + 1, text }, true);
+        return;
+      }
+      if (d.t === 'act' && st && table && this.inGame && m.pid != null) {
+        const p = st.players[m.pid];
+        if (!p || p.away) return;
+        const r = table.act(m.pid, d.a || {}, performance.now());
+        if (!r.ok) this.send(conn, { t: 'err', msg: r.err });
+      }
+    },
+    send(conn, msg) { try { if (conn && conn.open) conn.send(msg); } catch (e) { } },
+    roomInfo() {
+      return {
+        t: 'room', code: this.code, total: Math.max(S.roomTotal || 4, this.members.length), cfg: S.cfg,
+        players: this.members.map((m, i) => ({ name: m.name, color: COLORS[i % 10], host: !!m.host, online: !!m.host || !!(m.conn && m.conn.open), seat: i + 1 }))
+      };
+    },
+    broadcastRoom() {
+      if (this.role !== 'host') return;
+      const info = this.roomInfo();
+      this.roomState = info;
+      for (const m of this.members) if (m.conn) this.send(m.conn, info);
+      if (this.inRoom) renderRoom(info);
+    },
+    enterRoom() {
+      this.inRoom = true; this.inGame = false;
+      stopGame(); showScreen('#room');
+      if (this.role === 'host') {
+        $('#rOpts').appendChild($('#opts')); // 옵션은 방장만 수정
+        this.broadcastRoom();
+      }
+    },
+    hostStart() {
+      if (this.role !== 'host') return;
+      this.members = this.members.filter(m => m.host || (m.conn && m.conn.open)); // 끊긴 사람 정리
+      const total = Math.max(S.roomTotal || 4, this.members.length);
+      const specs = [];
+      this.members.forEach((m, i) => { m.pid = i; specs.push({ name: m.name, isAI: !!(m.host && BOT), persona: 'safe', color: COLORS[i % 10] }); });
+      let ai = 0;
+      while (specs.length < total) { const i = specs.length; specs.push({ name: AI_NAMES[ai++ % AI_NAMES.length], isAI: true, persona: PERSONAS[Math.floor(Math.random() * 3)], color: COLORS[i % 10] }); }
+      this.inRoom = false; this.inGame = true;
+      $('#lobbyOptsHome').appendChild($('#opts'));
+      beginGame(specs, S.cfg, 0, () => this.pushAll([]));
+      // 참가자들에게 시작 알림 (각자 자기 시점)
+      for (const m of this.members) if (m.conn && m.pid != null) this.send(m.conn, { t: 'start', view: E.viewFor(st, m.pid), now: performance.now(), code: this.code });
+    },
+    // 비공개 정보 거르기: 남의 카드 id는 절대 안 보냄
+    sanitize(evs, pid) {
+      const out = [];
+      for (const e of evs) {
+        if (e.priv != null && e.priv !== pid) continue;
+        const o = Object.assign({}, e);
+        if (o.cards && (o.t === 'draw' || o.t === 'handReset') && o.pid !== pid) delete o.cards;
+        if (o.cards && o.t === 'callout' && o.target !== pid && o.from !== pid) delete o.cards;
+        if (o.t === 'augFx') { if (o.cards && o.target !== pid) delete o.cards; if (o.hits) o.hits = o.hits.map(h => ({ pid: h.pid, cards: h.pid === pid ? h.cards : undefined })); }
+        out.push(o);
+      }
+      return out;
+    },
+    pushAll(evs) {
+      if (this.role !== 'host' || !st) return;
+      const now = performance.now();
+      for (const m of this.members) {
+        if (!m.conn || m.pid == null || !m.conn.open) continue;
+        this.send(m.conn, { t: 'up', evs: this.sanitize(evs, m.pid), view: E.viewFor(st, m.pid), now });
+      }
+    },
+    sysEvent(e) { onEvents([e]); this.pushAll([e]); },
+    toRoom() {
+      if (this.role === 'host') {
+        this.inGame = false;
+        for (const m of this.members) if (m.conn) this.send(m.conn, { t: 'toRoom' });
+        // 끊긴 사람은 방에서 정리
+        this.members = this.members.filter(m => m.host || (m.conn && m.conn.open));
+        this.enterRoom();
+      } else if (this.role === 'client') {
+        this.inRoom = true; stopGame(); showScreen('#room');
+        if (this.roomState) renderRoom(this.roomState);
+      }
+    },
+    startHB() {
+      clearInterval(this.hbId);
+      this.hbId = setInterval(() => {
+        const now = performance.now();
+        if (this.role === 'host') {
+          let roomDirty = false;
+          for (const m of this.members) {
+            if (m.host) continue;
+            const silent = now - m.lastSeen > 9000;
+            if (silent && this.inGame && st && m.pid != null && st.players[m.pid] && !st.players[m.pid].away && !st.over) {
+              const p = st.players[m.pid]; p.away = true; p.isAI = true; p.persona = 'safe';
+              this.sysEvent({ t: 'net', kind: 'drop', pid: m.pid });
+            }
+            if (silent && !this.inGame && this.members.includes(m)) { m.drop = true; roomDirty = true; }
+          }
+          if (roomDirty) { const gone = this.members.filter(m => m.drop); this.members = this.members.filter(m => !m.drop); gone.forEach(g => this.addChat({ sys: true, text: `${g.name} 님이 나갔어요` }, true)); this.broadcastRoom(); }
+          else if (!this.inGame) this.broadcastRoom();
+          if (this.inGame) this.pushAll([]); // 하트비트 겸 상태 동기화
+          else for (const m of this.members) if (m.conn) this.send(m.conn, { t: 'hb' });
+        } else if (this.role === 'client') {
+          if (this.hostConn && this.hostConn.open) this.send(this.hostConn, { t: 'hb' });
+          if ((this.inRoom || this.inGame) && now - this.lastHost > 9000) {
+            this.banner('방장과 연결이 끊겼어요 — 다시 연결하는 중…', 'bad');
+            this.reconnect();
+          }
+        }
+      }, 2000);
+    },
+
+    /* ---------------- 참가자 ---------------- */
+    showJoin(code) {
+      this.code = code.replace(/[^A-Z0-9]/g, '').slice(0, 5);
+      showScreen('#join');
+      $('#jCode').textContent = '방 ' + this.code;
+      $('#jName').value = S.name;
+      $('#jMsg').textContent = '';
+      if (params.get('autojoin') === '1') setTimeout(() => $('#jGo').click(), 300);
+    },
+    join() {
+      if (this.noPeerLib()) { $('#jMsg').textContent = 'PeerJS를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; return; }
+      S.name = ($('#jName').value || '').trim().slice(0, 8); saveLobby();
+      if (!S.name) { $('#jMsg').textContent = '이름을 입력해 주세요'; return; }
+      this.role = 'client'; this.myToken = this.token(); this.lastHost = performance.now();
+      $('#jMsg').textContent = '연결하는 중…'; $('#jGo').disabled = true;
+      if (this.peer) { try { this.peer.destroy(); } catch (e) { } }
+      const peer = this.peer = new window.Peer(undefined, this.peerOpts());
+      peer.on('open', () => this.connectHost());
+      peer.on('error', e => {
+        if (e.type === 'peer-unavailable') { $('#jMsg').textContent = '방을 찾을 수 없어요. 링크를 확인하거나 방장이 방을 열었는지 확인해 주세요.'; $('#jGo').disabled = false; return; }
+        $('#jMsg').textContent = '연결 오류: ' + (e.type || e.message); $('#jGo').disabled = false;
+      });
+      peer.on('disconnected', () => { if (this.role === 'client') { try { peer.reconnect(); } catch (e) { } } });
+      this.startHB();
+    },
+    connectHost() {
+      const conn = this.hostConn = this.peer.connect(this.peerId(this.code), { serialization: 'json', reliable: true });
+      conn.on('open', () => { this.lastHost = performance.now(); this.send(conn, { t: 'hello', token: this.myToken, name: S.name }); this.banner(''); });
+      conn.on('data', d => this.clientRecv(d));
+      conn.on('close', () => { if (this.role === 'client') this.banner('방장과 연결이 끊겼어요 — 다시 연결하는 중…', 'bad'); });
+    },
+    reconnect() {
+      if (this.role !== 'client' || !this.peer) return;
+      const now = performance.now();
+      if (now - (this.reconnAt || 0) < 3000) return;
+      this.reconnAt = now;
+      if (this.peer.disconnected) { try { this.peer.reconnect(); } catch (e) { } }
+      try { if (this.hostConn) this.hostConn.close(); } catch (e) { }
+      if (!this.peer.destroyed) this.connectHost();
+    },
+    clientRecv(d) {
+      if (!d || typeof d !== 'object') return;
+      this.lastHost = performance.now();
+      if (window.__aocRx) window.__aocRx.push(d);
+      switch (d.t) {
+        case 'room': this.roomState = d; if (!this.inGame) { if (!this.inRoom) { this.inRoom = true; showScreen('#room'); } renderRoom(d); } break;
+        case 'reject': if (this.inGame || this.inRoom) { stopGame(); this.leave(); showScreen('#lobby'); openModal(`<h2>${esc(d.msg)}</h2><div class="mrow"><button class="jelly" id="mClose">확인</button></div>`); $('#mClose').onclick = closeModal; } else { $('#jMsg').textContent = d.msg; $('#jGo').disabled = false; this.leave(); } break;
+        case 'start': this.inRoom = false; this.inGame = true; this.lastVer = -1; this.lastActVer = -1; this.actPending = false; this.code = d.code || this.code; beginClientGame(d.view, d.now); break;
+        case 'up': {
+          if (!this.inGame || !st) return;
+          const ns = this.stFromView(d.view, d.now);
+          const changed = d.view.ver !== this.lastVer || d.evs.length;
+          this.lastVer = d.view.ver;
+          st = ns; this.actPending = false;
+          if (d.evs.length) onEvents(d.evs);
+          else if (changed && !dealing) render();
+          if (st.over && !resultShown) setTimeout(showResult, 1700);
+          break;
+        }
+        case 'err': this.actPending = false; SFX.bad(); log('⚠ ' + d.msg, 'sys'); break;
+        case 'chat': this.addChat(d.msg, false); break;
+        case 'toRoom': this.toRoom(); break;
+        case 'hb': break;
+      }
+    },
+    // 방장이 보낸 시점(view)으로 엔진 모양의 상태를 다시 만든다 (남의 손패는 장수만큼 빈 카드)
+    stFromView(v, hostNow) {
+      const off = performance.now() - hostNow; this.offset = off;
+      const t = x => (x ? x + off : x);
+      const me2 = v.me;
+      const ph = v.phase ? {
+        no: v.phase.no, start: t(v.phase.start), dl: t(v.phase.dl), done: v.phase.done,
+        offers: v.phase.offers ? { [me2]: v.phase.offers } : {}, grades: v.phase.grades ? { [me2]: v.phase.grades } : {}, rerolled: v.phase.rerolled ? { [me2]: v.phase.rerolled } : {}
+      } : null;
+      const discard = new Array(Math.max(0, v.discardCount - v.discardTop.length)).fill(-1).concat(v.discardTop);
+      return {
+        cfg: v.cfg, players: v.players.map(p => ({
+          id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, status: p.status, place: p.place, away: p.away,
+          hand: p.id === me2 ? v.hand.slice() : new Array(p.count).fill(-1),
+          oc: p.oc ? { st: p.oc.st, dl: t(p.oc.dl), id: 0 } : null,
+          augs: p.augs.map(a => ({ id: a.id, uses: a.uses })), extra: p.extra,
+          choice: p.id === me2 && v.choice ? Object.assign({}, v.choice, { dl: t(v.choice.dl) }) : null
+        })),
+        draw: new Array(v.drawCount).fill(-1), discard, removed: [], eff: v.eff, attack: v.attack, dir: v.dir, cur: v.cur,
+        turnId: v.turnId, turnStart: t(v.turnStart), over: v.over, ranks: v.ranks, deckSize: v.deckSize, ver: v.ver,
+        stats: Object.assign({}, v.stats, { startAt: t(v.stats.startAt), endAt: t(v.stats.endAt) }),
+        phase: ph, seal: v.seal, lastAttacker: v.lastAttacker, stalemate: v.stalemate, augRounds: v.augRounds
+      };
+    },
+    sendAct(a) {
+      if (!this.hostConn || !this.hostConn.open) { SFX.bad(); log('⚠ 방장과 연결이 끊겨 있어요', 'sys'); return; }
+      this.actPending = true; this.lastActVer = st ? st.ver : -1;
+      this.send(this.hostConn, { t: 'act', a });
+    },
+    // 참가자 자동 플레이 (테스트용 ?bot=1): 내 시점만 보고 엔진 AI로 결정
+    clientTick(now) {
+      if (!BOT || !st || st.over || this.actPending) return;
+      if (st.ver === this.botVer && now - (this.botAt || 0) < 1500) return;
+      const v = E.viewFor(st, me);
+      let a = null;
+      if (v.phase && v.phase.offers && !v.phase.done[me]) a = E.aiPickAug(v, Math.random);
+      else if (v.choice) a = { t: 'choose', cards: v.hand.slice(0, v.choice.n) };
+      else if (v.players[me].oc && v.players[me].oc.st === 'win') a = { t: 'declare' };
+      else if (!v.phase && v.cur === me && v.players[me].status === 'playing') a = E.aiChoose(v, Math.random);
+      if (!a) return;
+      this.botVer = st.ver; this.botAt = now;
+      this.sendAct(a);
+    },
+
+    /* ---------------- 공통 ---------------- */
+    chat(text) {
+      text = String(text || '').trim().slice(0, 60); if (!text) return;
+      if (this.role === 'host') this.addChat({ name: this.members[0].name, color: COLORS[0], seat: 1, text }, true);
+      else if (this.role === 'client' && this.hostConn) this.send(this.hostConn, { t: 'chat', text });
+    },
+    addChat(msg, broadcast) {
+      if (broadcast && this.role === 'host') for (const m of this.members) if (m.conn) this.send(m.conn, { t: 'chat', msg });
+      const html = msg.sys ? `<div class="ln sys">${esc(msg.text)}</div>` : `<div class="ln"><span class="who" style="background:${msg.color}">${msg.seat}</span><b>${esc(msg.name)}</b> ${esc(msg.text)}</div>`;
+      for (const q of ['#chatBody', '#rChat']) {
+        const box = $(q); if (!box) continue;
+        box.insertAdjacentHTML('beforeend', html);
+        while (box.children.length > 100) box.firstChild.remove();
+        box.scrollTop = box.scrollHeight;
+      }
+      if (!msg.sys && $('#chatBody').classList.contains('hidden') && !$('#game').classList.contains('hidden')) $('#chatDot').classList.remove('hidden');
+      if (!msg.sys) SFX.click();
+    },
+    leave() {
+      clearInterval(this.hbId);
+      if (this.role === 'host') for (const m of this.members) if (m.conn) { this.send(m.conn, { t: 'reject', msg: '방장이 방을 닫았어요.' }); }
+      const p = this.peer; this.peer = null;
+      if (p) setTimeout(() => { try { p.destroy(); } catch (e) { } }, 300);
+      if ($('#lobbyOptsHome') && $('#opts').parentNode !== $('#lobbyOptsHome')) $('#lobbyOptsHome').appendChild($('#opts'));
+      this.role = 'solo'; this.inRoom = false; this.inGame = false; this.members = []; this.hostConn = null;
+      this.banner('');
+    }
+  };
+  function renderRoom(info) {
+    $('#rCode').textContent = info.code;
+    $('#rLink').value = NET.inviteLink();
+    const isHost = NET.role === 'host';
+    const total = info.total;
+    $('#rTotal').textContent = total;
+    $('#rTotalRow').classList.toggle('hidden', !isHost);
+    $('#rCount').textContent = `사람 ${info.players.length}명 + AI ${Math.max(0, total - info.players.length)}명`;
+    const seats = [];
+    for (let i = 0; i < Math.max(total, info.players.length); i++) {
+      const p = info.players[i];
+      if (p) seats.push(`<div class="rs"><i style="background:${p.color}">${i + 1}</i><b>${esc(p.name)}</b>${p.host ? ' 👑' : ''}${p.online ? '' : ' <span class="note">연결 중…</span>'}</div>`);
+      else seats.push(`<div class="rs ai"><i style="background:${COLORS[i % 10]}">${i + 1}</i><b>${AI_NAMES[(i - info.players.length) % AI_NAMES.length]}</b> <span class="note">AI</span></div>`);
+    }
+    $('#rSeats').innerHTML = seats.join('');
+    $('#rStart').classList.toggle('hidden', !isHost);
+    $('#rWait').classList.toggle('hidden', isHost);
+    if (!isHost) $('#rOpts').innerHTML = `<div style="overflow:auto;max-height:420px">${rulesHTML(info.cfg)}</div>`;
+  }
+  $('#rCopy').onclick = () => {
+    const link = $('#rLink').value;
+    const done = () => { $('#rCopy').textContent = '✅ 복사됨!'; setTimeout(() => $('#rCopy').textContent = '🔗 링크 복사', 1500); };
+    try { navigator.clipboard.writeText(link).then(done, () => { $('#rLink').select(); document.execCommand('copy'); done(); }); } catch (e) { $('#rLink').select(); document.execCommand('copy'); done(); }
+  };
+  $('#rMinus').onclick = () => { S.roomTotal = Math.max(2, Math.max(NET.members.length, (S.roomTotal || 4) - 1)); store.set('roomTotal', S.roomTotal); NET.broadcastRoom(); };
+  $('#rPlus').onclick = () => { S.roomTotal = Math.min(10, (S.roomTotal || 4) + 1); store.set('roomTotal', S.roomTotal); NET.broadcastRoom(); };
+  $('#rStart').onclick = () => { SFX.init(); NET.hostStart(); };
+  $('#rLeave').onclick = () => { NET.leave(); showScreen('#lobby'); };
+  $('#jGo').onclick = () => { SFX.init(); NET.join(); };
+  $('#jName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#jGo').click(); });
+  $('#jBack').onclick = () => { NET.leave(); history.replaceState(null, '', location.pathname); showScreen('#lobby'); };
+  const sendChat = (inp) => { const v = inp.value; inp.value = ''; NET.chat(v); };
+  $('#rChatSend').onclick = () => sendChat($('#rChatIn'));
+  $('#rChatIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat($('#rChatIn')); });
+  $('#chatSend').onclick = () => sendChat($('#chatIn'));
+  $('#chatIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') sendChat($('#chatIn')); });
+
   /* ---------------- 로그 ---------------- */
   function log(html, cls) {
     const lb = $('#logBody');
@@ -947,12 +1360,14 @@
     $('#resCard').innerHTML = `<h1>${myPlace === 1 ? '🎉 승리!' : '게임 종료'}</h1><div class="note">내 순위: ${myPlace}등 · 진행 ${mins.toFixed(1)}분 · ${st.stats.turns}턴</div>
       <div id="resList">${list}</div>
       <div id="resHi"><div class="hi"><b>💥 가장 큰 공격</b><span>${ma}</span></div><div class="hi"><b>📣 원카드 공격</b><span>${st.stats.callouts}회</span></div><div class="hi"><b>✨ MVP 증강</b><span>${mvp}</span></div></div>
-      <div class="mrow"><button class="jelly w" id="rLobby">로비로</button><button class="jelly g" id="rAgain">▶ 다시 하기</button></div>`;
+      <div class="mrow">${NET.role === 'solo' ? '<button class="jelly w" id="rLobby">로비로</button><button class="jelly g" id="rAgain">▶ 다시 하기</button>' : NET.role === 'host' ? '<button class="jelly w" id="rRoom">🏠 방으로</button><button class="jelly g" id="rAgain">▶ 같은 멤버로 다시 하기</button>' : '<button class="jelly w" id="rRoom">🏠 방으로</button><span class="note">방장이 다시 시작하면 바로 들어가요</span>'}</div>`;
     $('#result').classList.remove('hidden');
-    $('#rLobby').onclick = toLobby;
-    $('#rAgain').onclick = () => { $('#result').classList.add('hidden'); startGame(); };
+    if ($('#rLobby')) $('#rLobby').onclick = toLobby;
+    if ($('#rRoom')) $('#rRoom').onclick = () => { stopGame(); NET.toRoom(); };
+    if ($('#rAgain')) $('#rAgain').onclick = () => { $('#result').classList.add('hidden'); if (NET.role === 'host') NET.hostStart(); else startGame(); };
     if (myPlace === 1) SFX.win();
   }
 
-  if (params.get('auto') === '1') setTimeout(startGame, 200);
+  if (params.get('room')) NET.showJoin(params.get('room').toUpperCase());
+  else if (params.get('auto') === '1') setTimeout(startGame, 200);
 })();
