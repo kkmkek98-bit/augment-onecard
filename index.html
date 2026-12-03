@@ -63,7 +63,8 @@ button{font-family:inherit}
 #dirRing{position:absolute;left:615px;top:375px;width:430px;height:300px;transform:translate(-50%,-50%);pointer-events:none;opacity:.55}
 #dirRing svg{width:100%;height:100%}
 #dirRing .spin{transform-origin:215px 150px;animation:spin 14s linear infinite}
-#dirRing.ccw .spin{animation-direction:reverse}
+#dirRing svg{transition:transform .35s ease}
+#dirRing.ccw svg{transform:scaleX(-1)} /* 반시계: 화살표를 뒤집고, 회전도 거울상이라 함께 반대로 돈다 */
 @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 #pileDraw,#pileDiscard{position:absolute;width:100px;height:144px;transform:translate(-50%,-50%)}
 #pileDraw{left:540px;top:375px;cursor:pointer}
@@ -459,6 +460,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     anyAfterJoker: true,    // 조커(공격 처리 후) 위에는 아무 카드
     sevenAnytime: false,    // 7은 무늬/숫자 안 맞아도 낼 수 있음
     finishOnSpecial: true,  // 특수 카드로 끝내기 허용
+    autoRecycle: true,      // 버린 더미는 최근 한 바퀴(남은 인원 수)만 남기고 나머지는 매 턴 뽑는 더미로 (v8~)
     oneCardSec: 3, oneCardPenalty: 2,
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
     augments: true,         // 증강 사용
@@ -654,7 +656,18 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     }
     return i;
   }
+  // 버린 더미 자동 회수: 최근 한 바퀴만 남기고 오래된 카드는 섞어서 뽑는 더미 아래로
+  function recycle(st, ev) {
+    if (!st.cfg.autoRecycle) return;
+    const keep = Math.max(1, activeCount(st));
+    if (st.discard.length <= keep) return;
+    const old = st.discard.splice(0, st.discard.length - keep);
+    shuffle(st, old);
+    st.draw = old.concat(st.draw);
+    ev.push({ t: 'recycle', n: old.length });
+  }
   function beginTurn(st, idx, now, ev) {
+    recycle(st, ev);
     st.cur = idx; st.turnId++; st.turnStart = now; st.stats.turns++; st.lapTurns++;
     if (st.seal && st.seal.pid === idx && st.seal.turnId == null) st.seal.turnId = st.turnId;
     else if (st.seal && st.seal.turnId != null && st.seal.turnId !== st.turnId) st.seal = null;
@@ -1752,6 +1765,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     { k: 'counterCross', l: '2↔A 교차 받아치기' }, { k: 'jokerOnlyJoker', l: '조커 공격은 조커로만' },
     { k: 'anyAfterJoker', l: '조커 다음엔 아무 카드' }, { k: 'sevenAnytime', l: '7은 언제든 낼 수 있음' },
     { k: 'finishOnSpecial', l: '특수 카드로 끝내기 허용' },
+    { k: 'autoRecycle', l: '버린 카드 자동 회수 (최근 한 바퀴만 남김)' },
     { h: '화면' }, { k: '_fast', l: 'AI 빠르게' }
   ];
   function buildOpts() {
@@ -1834,6 +1848,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       ['마지막 카드', cfg.finishOnSpecial ? '특수 카드로 끝내도 됨' : '특수 카드로는 끝낼 수 없음', true],
       ['증강', cfg.augments ? `시작 때 3택1 한 번 — 칸마다 등급을 따로 뽑음(실버 ${Math.round(cfg.augChance[0] * 100)}% · 골드 ${Math.round(cfg.augChance[1] * 100)}% · 프리즘 ${Math.round(cfg.augChance[2] * 100)}%), 카드마다 새로고침 1회(같은 등급 안에서)` : '끔', cfg.augments],
       ['증강 카드', cfg.augments && cfg.augCards ? `덱에 증강 카드 섞음 (2~5명 3장, 6~10명 5장) — 뽑으면 공개하고 랜덤 증강(같은 확률). 내 차례에 1장 뽑다 나오면 이어서 한 번 더, 공격으로 받다 나오면 장수는 그대로 채움` : '없음', cfg.augments && cfg.augCards],
+      ['버린 카드', cfg.autoRecycle ? '최근 한 바퀴(남은 인원 수만큼)만 남기고, 오래된 카드는 매 턴 섞어서 뽑는 더미 아래로 — 공격을 받을 때 더미가 모자라지 않게' : '뽑는 더미가 바닥나면 그때 섞어서 재활용', true],
       ['턴 제한', cfg.turnSec ? `${cfg.turnSec}초 (넘기면 자동으로 뽑기)` : '없음', true]
     ];
     return `<table class="rules">${rows.map(r => `<tr><th>${r[0]}</th><td${on(r[2])}>${r[1]}</td></tr>`).join('')}</table>`;
@@ -2327,6 +2342,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
           $('#pileDraw').animate([{ transform: 'translate(-50%,-50%) rotate(0)' }, { transform: 'translate(-50%,-50%) rotate(-8deg)' }, { transform: 'translate(-50%,-50%) rotate(8deg)' }, { transform: 'translate(-50%,-50%) rotate(0)' }], { duration: 500 });
           break;
         case 'timeout': log(`${nm(e.pid)} 시간 초과`, 'sys'); break;
+        case 'recycle': { const from = centerOf($('#pileDiscard')), to = centerOf($('#pileDraw')); for (let i = 0; i < Math.min(e.n, 2); i++) ghost(from, to, { delay: 250 + i * 70, scale: 0.95, dur: 380 }); break; }
         case 'net': if (e.kind === 'drop') { banner(`🔌 ${p.name} 연결 끊김 — AI가 대신해요`, '#adb5bd'); log(`🔌 ${nm(e.pid)} 연결 끊김 — AI가 이어서 해요`, 'sys'); } else { banner(`🔌 ${p.name} 돌아왔어요!`, '#8ce99a'); log(`🔌 ${nm(e.pid)} 다시 연결됨`, 'sys'); } break;
         case 'augPhase': banner('✨ 증강 선택!', '#ffd43b'); SFX.augPhase(); log('✨ 증강 선택 — 칸마다 등급이 달라요', 'hot'); break;
         case 'augPhaseEnd': log('증강 선택 끝! 게임 계속', 'sys'); break;

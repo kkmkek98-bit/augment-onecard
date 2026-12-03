@@ -29,6 +29,7 @@
     anyAfterJoker: true,    // 조커(공격 처리 후) 위에는 아무 카드
     sevenAnytime: false,    // 7은 무늬/숫자 안 맞아도 낼 수 있음
     finishOnSpecial: true,  // 특수 카드로 끝내기 허용
+    autoRecycle: true,      // 버린 더미는 최근 한 바퀴(남은 인원 수)만 남기고 나머지는 매 턴 뽑는 더미로 (v8~)
     oneCardSec: 3, oneCardPenalty: 2,
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
     augments: true,         // 증강 사용
@@ -224,7 +225,18 @@
     }
     return i;
   }
+  // 버린 더미 자동 회수: 최근 한 바퀴만 남기고 오래된 카드는 섞어서 뽑는 더미 아래로
+  function recycle(st, ev) {
+    if (!st.cfg.autoRecycle) return;
+    const keep = Math.max(1, activeCount(st));
+    if (st.discard.length <= keep) return;
+    const old = st.discard.splice(0, st.discard.length - keep);
+    shuffle(st, old);
+    st.draw = old.concat(st.draw);
+    ev.push({ t: 'recycle', n: old.length });
+  }
   function beginTurn(st, idx, now, ev) {
+    recycle(st, ev);
     st.cur = idx; st.turnId++; st.turnStart = now; st.stats.turns++; st.lapTurns++;
     if (st.seal && st.seal.pid === idx && st.seal.turnId == null) st.seal.turnId = st.turnId;
     else if (st.seal && st.seal.turnId != null && st.seal.turnId !== st.turnId) st.seal = null;

@@ -188,6 +188,17 @@ const cons = st => E.checkCards(st).ok;
   st.stats.startAt = 0; E.tick(st, 12 * 60000 - 1); ok('시간 전엔 진행', !st.over);
   E.tick(st, 12 * 60000); ok('12분 되면 종료, 손패 적은 순', st.over && st.ranks.join() === '1,2,0');
   st = setup([['H5'], ['D4']], 'H9', { timeLimit: 0 }); st.stats.startAt = 0; E.tick(st, 99 * 60000); ok('시간 제한 끔', !st.over);
+  // 버린 카드 자동 회수 (v8)
+  st = setup([['H5', 'H6', 'C2'], ['D4', 'D5'], ['S4', 'S5'], ['C4', 'C5']], 'H9', { endAtRemain: 0 }, { discardExtra: ['S9', 'D9', 'C9', 'S10', 'D10'] });
+  st.draw = st.draw.filter(x => ![C('S9'), C('D9'), C('C9'), C('S10'), C('D10')].includes(x));
+  const drawBefore = st.draw.length, top0 = st.discard[st.discard.length - 1];
+  P(st, 0, 'H5');
+  ok('자동 회수: 버린 더미는 한 바퀴(4장)만', st.discard.length === 4 && st.discard[st.discard.length - 1] === C('H5') && cons(st));
+  ok('자동 회수: 오래된 카드는 뽑는 더미로', st.draw.length === drawBefore + 3);
+  void top0;
+  st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9', { autoRecycle: false }, { discardExtra: ['S9', 'D9', 'C9'] });
+  st.draw = st.draw.filter(x => ![C('S9'), C('D9'), C('C9')].includes(x));
+  P(st, 0, 'H5'); ok('자동 회수 끄면 그대로 쌓임', st.discard.length === 5);
   // 시점 정보에 남의 손패 없음
   st = setup([['H5', 'H6'], ['D4', 'D5']], 'H9');
   const v = E.viewFor(st, 1); const js = JSON.stringify(v.players);
