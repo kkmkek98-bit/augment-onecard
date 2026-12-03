@@ -37,6 +37,7 @@
     root.style.transform = `scale(${scale})`;
   }
   window.addEventListener('resize', fit); fit();
+  ['#root', '#game', '#tableArea'].forEach(q => { const el = document.querySelector(q); if (el) el.addEventListener('scroll', () => { el.scrollTop = 0; el.scrollLeft = 0; }); });
 
   /* ---------------- 효과음 (Web Audio 합성) ---------------- */
   const SFX = {
@@ -74,7 +75,9 @@
     turn() { this.tone(660, 0.09, 'sine', 0.25); this.tone(990, 0.12, 'sine', 0.2, 0.08); },
     win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.35, i * 0.12)); this.tone(1047, 0.6, 'triangle', 0.3, 0.5); },
     bad() { this.tone(300, 0.3, 'sawtooth', 0.25, 0, 120); },
-    click() { this.tone(620, 0.05, 'sine', 0.2); }
+    click() { this.tone(620, 0.05, 'sine', 0.2); },
+    aug(g) { const base = g === 'P' ? 523 : g === 'G' ? 440 : 392; [0, 4, 7, 12].forEach((k, i) => this.tone(base * Math.pow(2, k / 12), 0.18, 'triangle', 0.28, i * 0.06)); this.noise(0.3, 5000, 0.5, 0.15, 0.05); },
+    augPhase() { [0, 7, 12, 16, 19].forEach((k, i) => this.tone(392 * Math.pow(2, k / 12), 0.22, 'sine', 0.25, i * 0.07)); }
   };
   document.addEventListener('pointerdown', () => SFX.init(), { once: false });
 
@@ -129,6 +132,7 @@
     { k: 'turnSec', l: '턴 제한', o: [0, 15, 20, 30, 45, 60], u: '초', z: '끔' },
     { k: 'oneCardSec', l: '원카드 선언 시간', o: [2, 3, 4, 5, 6], u: '초' },
     { k: 'oneCardPenalty', l: '원카드 벌칙', o: [1, 2, 3], u: '장' },
+    { k: 'augments', l: '✨ 증강 사용' },
     { h: '특수 카드' },
     { k: 'atk2', l: '2 공격 (+2)' }, { k: 'atkA', l: 'A 공격 (+3, ♠A +5)' },
     { k: 'jokers', l: '조커 (흑백 +5, 컬러 +7)' }, { k: 'def3', l: '3 방어 (같은 무늬 2)' },
@@ -215,6 +219,7 @@
       ['7', `무늬 바꾸기 (원하는 무늬 선언)${cfg.sevenAnytime ? ' — 언제든 낼 수 있음' : ' — 무늬/숫자 맞을 때만'}`, cfg.seven],
       ['조커 다음', cfg.anyAfterJoker ? '아무 카드나 낼 수 있음' : '조커 아래 카드 기준으로 냄', cfg.jokers],
       ['마지막 카드', cfg.finishOnSpecial ? '특수 카드로 끝내도 됨' : '특수 카드로는 끝낼 수 없음', true],
+      ['증강', cfg.augments ? (cfg.endOnFirst ? '시작 때 3택1 한 번 + 덱에 증강 카드(뽑으면 랜덤 증강, 이어서 한 번 더)' : `시작 때, 첫 완주자가 나올 때, ${cfg.augLaps}바퀴마다 — 전원 3택1 (최대 ${cfg.augMax}번, 카드마다 새로고침 1회)`) : '끔', cfg.augments],
       ['턴 제한', cfg.turnSec ? `${cfg.turnSec}초 (넘기면 자동으로 뽑기)` : '없음', true]
     ];
     openModal(`<h2>📜 현재 적용 규칙</h2><table class="rules">${rows.map(r => `<tr><th>${r[0]}</th><td${on(r[2])}>${r[1]}</td></tr>`).join('')}</table>
@@ -279,6 +284,8 @@
     introAnim(() => {
       dealing = false; render(true);
       st.turnStart = performance.now(); st.stats.startAt = st.turnStart; warned1 = false;
+      if (st.phase) { st.phase.start = st.turnStart; st.phase.dl = st.turnStart + st.cfg.augPickSec * 1000; }
+      mode = null; lastPhaseNo = 0;
       log(`${nm(st.cur)} 먼저 시작`, 'sys');
       if (st.cur === me) SFX.turn();
       clearInterval(loopId);
@@ -314,7 +321,8 @@
       const d = document.createElement('div'); d.className = 'seat'; d.style.setProperty('--pc', p.color);
       const xy = seatXY(p.id); d.style.left = xy.x + 'px'; d.style.top = xy.y + 'px';
       d.innerHTML = `<div class="badge">${p.id + 1}</div><div class="nm">${esc(p.name)}</div><div class="tag ${p.isAI ? p.persona : 'me'}">${p.isAI ? 'AI · ' + E.PERSONA[p.persona] : '사람'}</div>
-        <div class="cnt"><div class="minis"></div><span><b>0</b>장</span></div><div class="stw"></div><div class="ocw"></div>`;
+        <div class="cnt"><div class="minis"></div><span><b>0</b>장</span></div><div class="stw"></div><div class="ocw"></div><div class="sAugs"></div>`;
+      d.addEventListener('click', () => onSeatClick(p.id));
       box.appendChild(d); seatEls[p.id] = d;
     });
     const mp = st.players[me];
@@ -336,6 +344,8 @@
       el.querySelector('.cnt').classList.toggle('warn', shown >= (v.cfg.limit > 0 ? v.cfg.limit - 4 : 15));
       el.querySelector('.minis').innerHTML = Array.from({ length: Math.min(4, Math.ceil(shown / 3)) }, (_, i) => `<span style="left:${4 + i * 4}px;top:${-i * 1}px"></span>`).join('');
       el.querySelector('.stw').innerHTML = p.status === 'done' ? `<div class="st done">${p.place}등</div>` : p.status === 'bankrupt' ? '<div class="st bk">파산</div>' : '';
+      el.querySelector('.sAugs').innerHTML = p.augs.map(a => `<span class="g-${E.AUGS[a.id].g}${E.AUGS[a.id].kind === 'active' && a.uses <= 0 ? ' u' : ''}" title="${E.AUGS[a.id].name} — ${E.AUGS[a.id].desc}">${AUG_ICON[a.id] || '✨'}</span>`).join('');
+      el.classList.toggle('pick', !!(mode && mode.kind === 'target' && p.status === 'playing'));
       el.querySelector('.ocw').innerHTML = p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : '') : '';
     });
     $('#meBox').classList.toggle('cur', myTurn);
@@ -382,6 +392,19 @@
     bc.classList.toggle('hidden', !vul.length || myP.status === 'bankrupt' || BOT);
     if (vul.length) { bc.textContent = `원카드 공격! → ${vul[0].name}`; bc.dataset.target = vul[0].id; }
     if (modalKind === 'suit' && !myTurn) closeModal();
+    // 증강
+    const myAugTurn = myTurn && !v.phase && !BOT;
+    $('#btnPick2').classList.toggle('hidden', !(myAugTurn && v.attack === 0 && E.augAvail(st.players[me], 'pick2')));
+    if (E.augAvail(st.players[me], 'pick2')) $('#btnPick2').textContent = `🎯 골라 뽑기 (${E.augOf(st.players[me], 'pick2').uses})`;
+    const canMulti = myAugTurn && (E.has(st.players[me], 'twins') || (E.augAvail(st.players[me], 'tidy') && v.attack === 0) || (E.has(st.players[me], 'lastTwo') && v.hand.length === 2));
+    $('#btnMulti').classList.toggle('hidden', !canMulti);
+    if (mode && mode.kind !== 'choice' && (!myTurn || v.phase)) mode = null;
+    if (v.choice && !BOT && (!mode || mode.kind !== 'choice')) mode = { kind: 'choice', need: v.choice.n, sel: [], ck: v.choice.kind };
+    if (!v.choice && mode && mode.kind === 'choice') mode = null;
+    renderAugBox(v, myAugTurn);
+    renderPick(v);
+    renderMode();
+    seatEls.forEach((el, i) => { if (el && i !== me) el.classList.toggle('pick', !!(mode && mode.kind === 'target' && v.players[i].status === 'playing')); });
   }
 
   function renderHand(hand, legal, fanIn) {
@@ -396,6 +419,7 @@
     const legalSet = new Set(legal);
     const myTurn = st && st.cur === me && !st.over;
     const box = $('#hand');
+    box.classList.toggle('picking', !!(mode && mode.kind !== 'target'));
     const fresh = [];
     ids.forEach((id, i) => {
       let el = handEls.get(id);
@@ -413,7 +437,8 @@
       el.style.zIndex = 10 + i;
       const okk = legalSet.has(id) && !BOT;
       el.classList.toggle('ok', okk);
-      el.classList.toggle('dim', !!myTurn && !legalSet.has(id));
+      el.classList.toggle('dim', !!myTurn && !legalSet.has(id) && !(mode && mode.kind !== 'target'));
+      el.classList.toggle('sel', !!(mode && mode.sel && mode.sel.indexOf(id) >= 0));
     });
     if (fanIn) fresh.forEach((el, i) => flyIn(el, i * 40));
     return fresh;
@@ -430,6 +455,8 @@
   /* ---------------- 입력 ---------------- */
   function onCardClick(id) {
     if (!st || st.over || dealing || BOT) return;
+    if (mode) { modeCardClick(id); return; }
+    if (st.phase) return;
     if (st.cur !== me) return;
     if (E.legalCards(st, me).indexOf(id) < 0) { SFX.bad(); const el = handEls.get(id); if (el) el.animate([{ marginLeft: '0' }, { marginLeft: '-6px' }, { marginLeft: '6px' }, { marginLeft: '0' }], { duration: 220 }); return; }
     const c = E.CARDS[id];
@@ -447,7 +474,9 @@
     const r = table.act(me, a, performance.now());
     if (!r.ok) { SFX.bad(); log('⚠ ' + r.err, 'sys'); }
   }
-  $('#btnDraw').onclick = () => send({ t: 'draw' });
+  $('#btnDraw').onclick = () => { mode = null; send({ t: 'draw' }); };
+  $('#btnPick2').onclick = () => { mode = null; send({ t: 'draw', pick2: true }); };
+  $('#btnMulti').onclick = () => { if (mode && mode.kind === 'multi') mode = null; else mode = { kind: 'multi', sel: [] }; render(); };
   $('#pileDraw').onclick = () => { if (st && st.cur === me && !st.over && !BOT) send({ t: 'draw' }); };
   $('#btnOne').onclick = () => send({ t: 'declare' });
   $('#btnCall').onclick = () => send({ t: 'callout', target: +$('#btnCall').dataset.target });
@@ -462,17 +491,18 @@
     const p = st.players[me];
     const myTurn = st.cur === me && !st.over && p.status === 'playing' && !dealing;
     const tw = $('#timer');
-    if (myTurn && st.cfg.turnSec > 0 && !BOT) {
-      const left = Math.max(0, st.cfg.turnSec * 1000 - (now - st.turnStart));
+    const tsec = st.cfg.turnSec + (E.has(p, 'relaxed') ? 15 : 0);
+    if (myTurn && st.cfg.turnSec > 0 && !BOT && !st.phase) {
+      const left = Math.max(0, tsec * 1000 - (now - st.turnStart));
       tw.classList.remove('hidden'); tw.classList.toggle('low', left < 8000);
-      tw.firstChild.style.width = (left / (st.cfg.turnSec * 10)) + '%';
+      tw.firstChild.style.width = (left / (tsec * 10)) + '%';
       tw.title = Math.ceil(left / 1000) + '초';
     } else tw.classList.add('hidden');
     // 남은 시간
     const tl = st.cfg.timeLimit, cb = $('#clockBox');
     const er = st.cfg.endAtRemain > 0 && st.players.length > st.cfg.endAtRemain ? `남은 사람 ${st.cfg.endAtRemain}명이면 종료` : '';
     if (tl > 0) {
-      const left = dealing ? tl * 60000 : Math.max(0, tl * 60000 - ((st.over ? st.stats.endAt : now) - st.stats.startAt));
+      const left = dealing ? tl * 60000 : Math.max(0, tl * 60000 - ((st.over ? st.stats.endAt : st.phase ? st.phase.start : now) - st.stats.startAt));
       const s = Math.ceil(left / 1000);
       $('#clockT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       cb.classList.toggle('low', left < 60000 && !st.over);
@@ -482,6 +512,8 @@
       $('#clockT').textContent = '∞'; cb.classList.remove('low');
       $('#clockS').innerHTML = er || '시간 제한 없음';
     }
+    if (st.phase) { const bar = document.querySelector('#augPick .apTimer i'); if (bar) bar.style.width = Math.max(0, (st.phase.dl - now) / (st.cfg.augPickSec * 10)) + '%'; }
+    if (st.players[me].choice && mode && mode.kind === 'choice') { const t = $('#modeBar .cd'); if (t) t.textContent = Math.max(0, Math.ceil((st.players[me].choice.dl - now) / 1000)) + '초'; }
     if (p.oc && p.oc.st === 'win') $('#btnOne').textContent = `원카드! ${Math.max(0, (p.oc.dl - now) / 1000).toFixed(1)}`;
   }
 
@@ -589,7 +621,8 @@
             for (let i = 0; i < Math.min(e.n, 10); i++) ghost(from, seatXY(e.pid), { delay: i * (e.attacked ? 55 : 80), spin: e.attacked, dur: e.attacked ? 520 : 420 });
           }
           SFX.draw(e.n);
-          if (e.attacked) { log(`${nm(e.pid)} 공격 <b style="color:#e03131">${e.n}장</b> 받음${e.n < e.want ? ` (더미 부족, ${e.want}장 중)` : ''}`, 'hot'); banner(`${p.name} +${e.n}장!`, '#ff8787'); }
+          if (e.negated) { banner(`✨ ${p.name} 공격 무효!`, '#d0bfff'); log(`${nm(e.pid)} 공격 무효!`, 'hot'); break; }
+          if (e.attacked) { log(`${nm(e.pid)} ${e.by != null ? '' : '공격 '}<b style="color:#e03131">${e.n}장</b> 받음${e.n < e.want ? ` (더미 부족, ${e.want}장 중)` : ''}`, 'hot'); banner(`${p.name} +${e.n}장!`, '#ff8787'); }
           else log(`${nm(e.pid)} ${e.n ? '1장 뽑음' : '뽑을 카드 없음'}${e.auto ? ' (시간 초과)' : ''}`, e.auto ? 'sys' : '');
           break;
         }
@@ -600,7 +633,7 @@
         case 'block': banner('🛡 방어!', '#74c0fc'); log(`${nm(e.pid)} 3으로 공격 ${e.amount}장 방어!`, 'hot'); break;
         case 'skip': banner(`⏭ ${st.players[e.target].name} 건너뛰기!`); log(`${nm(e.target)} 건너뜀`, 'sys'); break;
         case 'reverse': banner(e.dir > 0 ? '⟳ 방향 반대!' : '⟲ 방향 반대!'); log('진행 방향 반대', 'sys'); break;
-        case 'again': banner(`🔁 ${p.name} 한 번 더!`); break;
+        case 'again': banner(e.aug ? `🎴 ${p.name} 이어서 한 번 더!` : `🔁 ${p.name} 한 번 더!`); break;
         case 'suit': banner(`${E.SUIT_SYM[e.suit]} ${E.SUIT_NAME[e.suit]}로 변경!`, e.suit === 'H' || e.suit === 'D' ? '#ff8787' : '#fff'); break;
         case 'oneCard': seatBubble(e.pid, '원카드!'); SFX.one(); log(`${nm(e.pid)} 원카드!`); break;
         case 'oneVul': log(`${nm(e.pid)} 원카드 선언을 놓쳤다!`, 'hot'); if (e.pid !== me) SFX.click(); break;
@@ -623,6 +656,51 @@
           $('#pileDraw').animate([{ transform: 'translate(-50%,-50%) rotate(0)' }, { transform: 'translate(-50%,-50%) rotate(-8deg)' }, { transform: 'translate(-50%,-50%) rotate(8deg)' }, { transform: 'translate(-50%,-50%) rotate(0)' }], { duration: 500 });
           break;
         case 'timeout': log(`${nm(e.pid)} 시간 초과`, 'sys'); break;
+        case 'augPhase': banner(`✨ 증강 선택! (${E.GRADE_NAME[e.grade]})`, e.grade === 'P' ? '#d0bfff' : e.grade === 'G' ? '#ffd43b' : '#f1f3f5'); SFX.augPhase(); log(`✨ ${e.no}번째 증강 선택 — ${E.GRADE_NAME[e.grade]}`, 'hot'); break;
+        case 'augPhaseEnd': log('증강 선택 끝! 게임 계속', 'sys'); break;
+        case 'augGain': {
+          const A = E.AUGS[e.id];
+          if (e.src === 'card') splash(e.pid, e.id, '🎴 증강 카드에서 획득!');
+          else if (e.src === 'copy') { /* augUse에서 표시 */ }
+          if (e.pid === me || e.src !== 'pick') log(`${nm(e.pid)} ${AUG_ICON[e.id] || '✨'} <b>${A.name}</b> 획득${e.src === 'greedy' ? ' (욕심쟁이)' : e.src === 'card' ? ' (증강 카드)' : ''}`);
+          break;
+        }
+        case 'augPicked': if (e.pid === me) SFX.click(); break;
+        case 'augCard': banner('🎴 증강 카드!', '#d0bfff'); SFX.augPhase(); break;
+        case 'augUse': {
+          const A = E.AUGS[e.id];
+          let sub = '';
+          if (e.target != null) sub = `→ ${st.players[e.target].name}`;
+          if (e.id === 'firstAid' || e.id === 'mirror') sub = `+${e.from} → +${e.to}`;
+          if (e.id === 'counter') sub = `+${e.n} → ${st.players[e.target].name}에게 반격!`;
+          if (e.id === 'fate') sub = `${E.SUIT_SYM[e.suit]}${E.RANK_LBL[e.rank]}로!`;
+          if (e.id === 'copy') sub = `${AUG_ICON[e.got] || ''} ${E.AUGS[e.got].name} 복사!`;
+          if (e.id === 'wildSuit') sub = `${E.SUIT_SYM[e.suit]} 무늬로 낸다`;
+          if (A.kind === 'active') splash(e.pid, e.id, sub); else popup(e.pid, e.id);
+          log(`${nm(e.pid)} ${AUG_ICON[e.id] || '✨'} <b>${A.name}</b> ${A.kind === 'active' ? '사용' : '발동'} ${esc(sub)}`, 'hot');
+          break;
+        }
+        case 'augFx': {
+          const A = E.AUGS[e.id];
+          if (A.small && !e.big) popup(e.pid, e.id); else splash(e.pid, e.id, e.target != null ? `→ ${st.players[e.target].name}` : '');
+          if (!A.small) log(`${nm(e.pid)} ${AUG_ICON[e.id] || '✨'} <b>${A.name}</b> 발동`, 'hot');
+          break;
+        }
+        case 'peek': if (e.priv === me) showPeek(e); break;
+        case 'cardMove': {
+          const from = e.from === 'draw' ? centerOf($('#pileDraw')) : seatXY(e.from);
+          const to = e.to === 'draw' ? centerOf($('#pileDraw')) : seatXY(e.to);
+          for (let i = 0; i < e.n; i++) ghost(from, to, { delay: i * 90, scale: 0.6 });
+          break;
+        }
+        case 'handsMoved': banner(e.kind === 'rotate' ? '🎡 손패 대이동!' : '🔃 손패 바꿔치기!', '#d0bfff'); SFX.shuffle(); handEls.forEach(el => el.remove()); handEls.clear(); render(true); break;
+        case 'handReset': if (e.pid === me) { handEls.forEach(el => el.remove()); handEls.clear(); render(true); } SFX.shuffle(); break;
+        case 'discardChoice': {
+          const to = centerOf($('#pileDiscard'));
+          for (let i = 0; i < e.cards.length; i++) ghost(seatXY(e.pid), to, { delay: i * 90, id: e.cards[i], scale: 0.8, fade: true });
+          log(`${nm(e.pid)} ${e.cards.map(cardLbl).join(' ')} 버림 (${{ light: '가벼운 손', seven: '무늬 마술사', magnet: '자석' }[e.kind] || ''})`);
+          SFX.flip(); break;
+        }
         case 'turn': if (e.pid === me && !dealing) SFX.turn(); break;
         case 'gameOver':
           log({ stalemate: '더 이상 진행할 수 없어 손패 수로 순위 결정', time: '⏱ 시간 종료! 남은 사람은 손패 적은 순', remain: `남은 사람 ${st.cfg.endAtRemain}명 — 손패 적은 순으로 순위 결정` }[e.reason] || '게임 종료!', 'hot');
@@ -631,6 +709,212 @@
           break;
       }
     }
+  }
+
+  /* ---------------- 증강 화면 ---------------- */
+  const AUG_ICON = {
+    light: '🪶', armor: '🛡️', oc6: '⏳', sharpEye: '👁️', ironface: '🗿', seven: '🎩', relaxed: '☕', pick2: '🎯', swap1: '🔄', sharp2: '🔪', sharpA: '🗡️', jokerPlus: '🤡', three: '🧱', firstAid: '🩹', scout: '🔭', reshuffle: '🔀',
+    wildSuit: '🌈', pickpocket: '🧤', thorns: '🌵', whirl: '🌪️', reflect: '💢', counter: '🥊', twins: '👯', xray: '🩻', chain: '⛓️', dump: '📦', cap: '🧢', wild7: '7️⃣', seal: '🔒', share: '🎁', snipe: '🏹', magnet: '🧲',
+    rotate: '🎡', swapFewest: '🔃', greedy: '💰', fate: '🔮', undying: '👼', bomb: '💣', blackhole: '🕳️', mirror: '🪞', crown: '👑', tidy: '🧹', lastTwo: '✌️', copy: '📋', immune: '✨', comeback: '🚀'
+  };
+  let mode = null, lastPhaseNo = 0;
+  const kindLbl = (id, uses) => { const A = E.AUGS[id]; return A.kind === 'active' ? `액티브 · ${uses == null ? A.uses : uses}회` : A.kind === 'instant' ? '즉시' : A.puses ? `패시브 · ${uses == null ? A.puses : uses}회` : '패시브'; };
+  // 지금 쓸 수 있는 액티브인지 (UI 버튼 활성화용, 최종 판정은 엔진)
+  function usableNow(id, v) {
+    const A = E.AUGS[id];
+    if (A.kind !== 'active' || id === 'pick2' || id === 'tidy') return false;
+    const atkOnly = ['firstAid', 'counter', 'mirror'];
+    if (atkOnly.indexOf(id) >= 0) return v.attack > 0;
+    if (['swap1', 'reshuffle', 'whirl', 'fate'].indexOf(id) >= 0 && v.attack > 0) return false;
+    if (id === 'share') return v.hand.length >= 3;
+    if (id === 'blackhole') return v.hand.length >= 4;
+    return true;
+  }
+  function renderAugBox(v, myAugTurn) {
+    const box = $('#augList'); if (!box) return;
+    const mine = v.players[me].augs;
+    if (!mine.length) { box.innerHTML = `<div class="note">${v.cfg.augments ? '아직 증강이 없어요' : '증강 꺼짐'}</div>`; return; }
+    box.innerHTML = mine.map(a => {
+      const A = E.AUGS[a.id];
+      const usedUp = (A.kind === 'active' || A.puses) && a.uses <= 0;
+      const btn = A.kind === 'active' && a.uses > 0 ? (a.id === 'pick2' ? '<span class="note">뽑을 때</span>' : a.id === 'tidy' ? '<span class="note">여러 장 내기</span>' : a.id === 'wildSuit' ? `<button class="jelly sm y" data-use="${a.id}" ${myAugTurn && v.attack === 0 ? '' : 'disabled'}>사용</button>` : `<button class="jelly sm y" data-use="${a.id}" ${myAugTurn && usableNow(a.id, v) ? '' : 'disabled'}>사용</button>`) : '';
+      return `<div class="augRow g-${A.g}${usedUp ? ' used' : ''}" data-tip="${a.id}"><div class="ic">${AUG_ICON[a.id] || '✨'}</div><div class="tx"><div class="an">${A.name}</div><div class="ak">${kindLbl(a.id, a.uses)}${usedUp ? ' · 다 씀' : (A.kind === 'active' || A.puses) ? ` · ${a.uses}회 남음` : ''}</div></div>${btn}</div>`;
+    }).join('');
+    box.querySelectorAll('[data-use]').forEach(b => b.onclick = ev => { ev.stopPropagation(); startUse(b.dataset.use); });
+    box.querySelectorAll('[data-tip]').forEach(r => { r.onmouseenter = () => showTip(r, r.dataset.tip); r.onmouseleave = hideTip; r.onclick = () => showTip(r, r.dataset.tip); });
+  }
+  function showTip(el, id) {
+    hideTip();
+    const A = E.AUGS[id]; const t = document.createElement('div'); t.id = 'augTip';
+    t.innerHTML = `<b>${AUG_ICON[id] || ''} ${A.name}</b><span class="gtag g-${A.g}">${E.GRADE_NAME[A.g]}</span> <span class="gtag">${kindLbl(id)}</span><div style="margin-top:6px">${A.desc}</div>`;
+    root.appendChild(t);
+    const c = centerOf(el);
+    t.style.left = (c.x - 320) + 'px'; t.style.top = Math.max(10, c.y - 40) + 'px';
+  }
+  function hideTip() { const t = $('#augTip'); if (t) t.remove(); }
+
+  function renderPick(v) {
+    const box = $('#augPick');
+    const ph = v.phase;
+    if (!ph) { box.classList.add('hidden'); box.innerHTML = ''; box.dataset.key = ''; return; }
+    box.classList.remove('hidden');
+    const mineDone = !ph.offers || ph.done[me];
+    const key = [ph.no, mineDone, (ph.offers || []).join(), (ph.rerolled || []).join(), Object.values(ph.done).join()].join('|');
+    if (box.dataset.key === key) return;
+    const firstShow = lastPhaseNo !== ph.no; lastPhaseNo = ph.no;
+    box.dataset.key = key;
+    const who = v.players.filter(p => ph.done[p.id] !== undefined).map(p => `<span class="${ph.done[p.id] ? 'ok' : ''}"><i style="background:${p.color}">${p.id + 1}</i>${esc(p.name)} ${ph.done[p.id] ? '✓' : '…'}</span>`).join('');
+    const head = `<div><div class="apT">✨ 증강 선택 <span class="gtag g-${ph.grade}" style="font-size:24px;vertical-align:middle;-webkit-text-stroke:0">${E.GRADE_NAME[ph.grade]}</span><small>${ph.no}/${v.cfg.augMax}번째</small></div><div class="apTimer"><i></i></div></div>`;
+    let body;
+    if (mineDone) {
+      const mine = v.players[me].augs;
+      body = `<div class="apWait">${ph.offers ? '선택 완료! 다른 사람을 기다리는 중…' : '관전 중 — 다른 사람이 증강을 고르는 중…'}</div>` + (mine.length ? `<div class="apWho">${mine.map(a => `<span class="g-${E.AUGS[a.id].g}">${AUG_ICON[a.id] || ''} ${E.AUGS[a.id].name}</span>`).join('')}</div>` : '');
+    } else {
+      body = `<div class="apCards">${ph.offers.map((id, i) => { const A = E.AUGS[id]; return `<div class="apCard g-${A.g}${firstShow ? ' in' : ''}" data-i="${i}" style="animation-delay:${i * 90}ms"><div class="apIcon">${AUG_ICON[id] || '✨'}</div><div class="apName">${A.name}</div><div class="apKind">${kindLbl(id)}</div><div class="apDesc">${A.desc}</div><button class="jelly sm w" data-rr="${i}" ${ph.rerolled[i] || BOT ? 'disabled' : ''}>🔄 ${ph.rerolled[i] ? '새로고침 끝' : '새로고침'}</button></div>`; }).join('')}</div>`;
+    }
+    box.innerHTML = head + body + `<div class="apWho">${who}</div>`;
+    box.querySelectorAll('.apCard').forEach(c => c.onclick = ev => { if (BOT || ev.target.closest('[data-rr]')) return; SFX.click(); send({ t: 'augPick', idx: +c.dataset.i }); });
+    box.querySelectorAll('[data-rr]').forEach(b => b.onclick = ev => { ev.stopPropagation(); SFX.shuffle(); send({ t: 'augReroll', idx: +b.dataset.rr }); });
+  }
+
+  /* 증강 사용 흐름: 대상/카드 고르기 */
+  const MODE_TXT = {
+    swap1: '버릴 카드 1장을 고르세요', pickpocket: '대신 줄 카드 1장을 고르세요', blackhole: '더미에 넣을 카드 3장을 고르세요',
+    share: '줄 카드 2장을 고르세요', xray: '손패를 볼 사람을 고르세요', snipe: '2장 뽑게 할 사람을 고르세요', shareT: '카드를 줄 사람을 고르세요',
+    wildSuit: '무늬를 바꿔 낼 카드를 고르세요'
+  };
+  function startUse(id) {
+    if (!st || st.cur !== me || BOT) return;
+    hideTip();
+    const A = E.AUGS[id];
+    SFX.click();
+    switch (A.need) {
+      case 'cards1': mode = { kind: 'cards', aug: id, need: 1, sel: [] }; break;
+      case 'cards3': mode = { kind: 'cards', aug: id, need: 3, sel: [] }; break;
+      case 'target': mode = { kind: 'target', aug: id }; break;
+      case 'target+cards2': mode = { kind: 'target', aug: id, then: 2 }; break;
+      case 'wild': mode = { kind: 'wild', aug: id, sel: [] }; break;
+      case 'suitRank': openFate(); return;
+      default: mode = null; send({ t: 'aug', id }); return;
+    }
+    render();
+  }
+  function openFate() {
+    let suit = null;
+    openModal(`<h2>🔮 운명 조작 — 맨 위 카드를 무엇으로?</h2><div class="suitPick">${E.SUITS.map(s => `<button data-s="${s}" class="${s === 'H' || s === 'D' ? 'red' : ''}">${E.SUIT_SYM[s]}<small>${E.SUIT_NAME[s]}</small></button>`).join('')}</div>
+      <div class="suitPick" id="rankPick" style="flex-wrap:wrap;max-width:760px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(r => `<button data-r="${r}" style="width:52px;height:56px;font-size:24px;font-weight:900;color:var(--navy)">${E.RANK_LBL[r]}</button>`).join('')}</div>
+      <div class="mrow"><button class="jelly w sm" id="mCancel">취소</button></div>`, 'fate');
+    document.querySelectorAll('.suitPick button[data-s]').forEach(b => b.onclick = () => { suit = b.dataset.s; document.querySelectorAll('.suitPick button[data-s]').forEach(x => x.style.background = x === b ? '#fff3bf' : '#fff'); });
+    document.querySelectorAll('#rankPick button').forEach(b => b.onclick = () => { if (!suit) { SFX.bad(); return; } closeModal(); send({ t: 'aug', id: 'fate', suit, rank: +b.dataset.r }); });
+    $('#mCancel').onclick = closeModal;
+  }
+  function renderMode() {
+    const mb = $('#modeBar');
+    if (!mode) { mb.classList.add('hidden'); return; }
+    let txt = '', okBtn = '', cancel = '<button class="jelly sm w" id="mbNo">취소</button>';
+    if (mode.kind === 'choice') {
+      txt = `${{ light: '🪶 가벼운 손', seven: '🎩 무늬 마술사', magnet: '🧲 자석' }[mode.ck] || ''} — 버릴 카드 ${mode.need}장을 고르세요 <span class="cd" style="color:#e03131"></span>`;
+      cancel = '';
+      if (mode.need > 1) okBtn = `<button class="jelly sm g" id="mbOk" ${mode.sel.length === mode.need ? '' : 'disabled'}>확인 (${mode.sel.length}/${mode.need})</button>`;
+    } else if (mode.kind === 'cards') {
+      txt = `${AUG_ICON[mode.aug]} ${MODE_TXT[mode.aug] || ''}`;
+      if (mode.need > 1) okBtn = `<button class="jelly sm g" id="mbOk" ${mode.sel.length === mode.need ? '' : 'disabled'}>확인 (${mode.sel.length}/${mode.need})</button>`;
+    } else if (mode.kind === 'target') txt = `${AUG_ICON[mode.aug]} ${mode.then ? MODE_TXT.shareT : MODE_TXT[mode.aug]} — 자리를 클릭`;
+    else if (mode.kind === 'wild') txt = `${AUG_ICON.wildSuit} ${MODE_TXT.wildSuit}`;
+    else if (mode.kind === 'multi') {
+      txt = `👯 같이 낼 카드를 고르세요 (첫 카드는 낼 수 있어야 함)`;
+      okBtn = `<button class="jelly sm g" id="mbOk" ${mode.sel.length >= 2 ? '' : 'disabled'}>${mode.sel.length}장 내기</button>`;
+    }
+    mb.innerHTML = `<span>${txt}</span>${okBtn}${cancel}`;
+    mb.classList.remove('hidden');
+    if ($('#mbNo')) $('#mbNo').onclick = () => { mode = null; render(); };
+    if ($('#mbOk')) $('#mbOk').onclick = () => submitMode();
+  }
+  function submitMode() {
+    if (!mode) return;
+    const m = mode;
+    if (m.kind === 'choice') { mode = null; send({ t: 'choose', cards: m.sel.slice() }); return; }
+    if (m.kind === 'cards') { mode = null; send(Object.assign({ t: 'aug', id: m.aug, cards: m.sel.slice() }, m.target != null ? { target: m.target } : {})); return; }
+    if (m.kind === 'multi') {
+      const all = m.sel.slice(), last = E.CARDS[all[all.length - 1]];
+      const go = suit => { mode = null; send({ t: 'play', card: all[0], extra: all.slice(1), suit }); };
+      if (!last.joker && last.r === 7 && st.cfg.seven) suitPicker(s => go(s)); else go();
+    }
+  }
+  function suitPicker(cb, title) {
+    openModal(`<h2>${title || '무늬를 선언하세요'}</h2><div class="suitPick">${E.SUITS.map(s => `<button data-s="${s}" class="${s === 'H' || s === 'D' ? 'red' : ''}">${E.SUIT_SYM[s]}<small>${E.SUIT_NAME[s]}</small></button>`).join('')}</div>
+      <div class="mrow"><button class="jelly w sm" id="mCancel">취소</button></div>`, 'suit');
+    document.querySelectorAll('.suitPick button').forEach(b => b.onclick = () => { closeModal(); cb(b.dataset.s); });
+    $('#mCancel').onclick = closeModal;
+  }
+  function modeCardClick(id) {
+    const m = mode;
+    if (m.kind === 'target') { SFX.bad(); return; }
+    if (m.kind === 'wild') {
+      const c = E.CARDS[id];
+      if (c.joker) { SFX.bad(); return; }
+      suitPicker(s => {
+        const ctx = E.ctxFor(st, me);
+        if (!E.canPlay(ctx, id, { id, s, r: c.r, joker: null })) { SFX.bad(); log('⚠ 그 무늬로도 낼 수 없는 카드예요', 'sys'); return; }
+        mode = null; send({ t: 'play', card: id, asSuit: s, suit: c.r === 7 ? s : undefined });
+      }, `${E.cardName(id)} → 어떤 무늬로 낼까요?`);
+      return;
+    }
+    const i = m.sel.indexOf(id);
+    if (i >= 0) m.sel.splice(i, 1);
+    else {
+      if (m.kind === 'multi' && !m.sel.length && E.legalCards(st, me).indexOf(id) < 0) { SFX.bad(); log('⚠ 첫 카드는 지금 낼 수 있는 카드여야 해요', 'sys'); return; }
+      if (m.need && m.sel.length >= m.need) m.sel.shift();
+      m.sel.push(id);
+    }
+    SFX.click();
+    if (m.need === 1 && m.sel.length === 1) { submitMode(); return; }
+    render();
+  }
+  function onSeatClick(pid) {
+    if (!mode || mode.kind !== 'target' || !st || st.players[pid].status !== 'playing') return;
+    SFX.click();
+    if (mode.then) { mode = { kind: 'cards', aug: mode.aug, need: mode.then, sel: [], target: pid }; render(); return; }
+    const id = mode.aug; mode = null;
+    send({ t: 'aug', id, target: pid });
+  }
+  function showPeek(e) {
+    if (splashBusy) { setTimeout(() => showPeek(e), 250); return; } // 스플래시가 끝난 뒤에 보여줌 (겹침 방지)
+    const box = $('#peekBox');
+    let title = '';
+    if (e.what === 'draw') title = '🔭 뽑는 더미 맨 위 카드';
+    else if (e.took != null) title = `🧤 ${esc(st.players[e.target].name)}의 카드 3장 — 초록 테두리를 가져왔어요`;
+    else title = `🩻 ${esc(st.players[e.target].name)}의 손패 (${e.cards.length}장)`;
+    box.innerHTML = `<h3>${title}</h3><div class="pc"></div>`;
+    const pc = box.querySelector('.pc');
+    e.cards.slice().sort((a, b) => sortKey(a) - sortKey(b)).forEach(id => { const c = cardEl(id); if (id === e.took) c.classList.add('took'); pc.appendChild(c); });
+    box.classList.remove('hidden');
+    clearTimeout(showPeek.t); showPeek.t = setTimeout(() => box.classList.add('hidden'), e.dur || 3500);
+  }
+  /* 큰 스플래시 (차례대로 — 겹치지 않게 줄 세움) / 작은 팝업 (자리 옆, 겹치면 위로 쌓음) */
+  const splashQ = []; let splashBusy = false;
+  function splash(pid, id, sub) { splashQ.push([pid, id, sub]); if (!splashBusy) nextSplash(); }
+  function nextSplash() {
+    const it = splashQ.shift(); if (!it) { splashBusy = false; return; }
+    splashBusy = true;
+    const [pid, id, sub] = it; const A = E.AUGS[id]; const p = st && st.players[pid];
+    const d = document.createElement('div'); d.className = 'spl g-' + A.g;
+    d.innerHTML = `<div class="si">${AUG_ICON[id] || '✨'}</div><div class="sn">${A.name}!</div>${p ? `<div class="sw" style="background:${p.color}">${p.id + 1} ${esc(p.name)}</div>` : ''}<div class="ss">${esc(sub || A.desc)}</div>`;
+    $('#splash').appendChild(d);
+    SFX.aug(A.g);
+    setTimeout(nextSplash, splashQ.length > 1 ? 700 : 1200);
+    setTimeout(() => d.remove(), 1750);
+  }
+  const popStack = {};
+  function popup(pid, id) {
+    const A = E.AUGS[id]; const xy = seatXY(pid);
+    const k = popStack[pid] = (popStack[pid] || 0) + 1;
+    const d = document.createElement('div'); d.className = 'pop g-' + A.g;
+    d.textContent = `${AUG_ICON[id] || '✨'} ${A.name}`;
+    if (pid === me) { d.style.left = '150px'; d.style.top = (712 - (k - 1) * 30) + 'px'; } else { d.style.left = xy.x + 'px'; d.style.top = (xy.y - 58 - (k - 1) * 30) + 'px'; }
+    $('#tableArea').appendChild(d);
+    SFX.click();
+    setTimeout(() => { d.remove(); popStack[pid] = Math.max(0, popStack[pid] - 1); }, 1650);
   }
 
   /* ---------------- 로그 ---------------- */
@@ -651,13 +935,15 @@
     const list = v.ranks.map(pid => {
       const p = v.players[pid];
       const ex = p.status === 'bankrupt' ? '파산' : p.status === 'done' ? '완주' : `남은 손패 ${p.count}장`;
-      return `<div class="rk ${p.place === 1 ? 'p1' : ''}"><span class="pl">${p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : p.place + '등'}</span><i style="background:${p.color}">${pid + 1}</i><span class="nm">${esc(p.name)}${pid === me ? ' (나)' : ''}</span><span class="ex">${ex}</span></div>`;
+      return `<div class="rk ${p.place === 1 ? 'p1' : ''}"><span class="pl">${p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : p.place + '등'}</span><i style="background:${p.color}">${pid + 1}</i><span class="nm">${esc(p.name)}${pid === me ? ' (나)' : ''} <span style="font-size:15px">${p.augs.map(a => AUG_ICON[a.id] || '').join('')}</span></span><span class="ex">${ex}</span></div>`;
     }).join('');
     const ma = st.stats.maxAttack ? `+${st.stats.maxAttack} (${esc(st.players[st.stats.maxAttackBy].name)})` : '없음';
     const myPlace = v.players[me].place;
+    const mu = Object.entries(st.stats.augUses).sort((a, b) => b[1] - a[1])[0];
+    const mvp = mu ? `${AUG_ICON[mu[0]] || '✨'} ${E.AUGS[mu[0]].name} (${mu[1]}회)` : '없음';
     $('#resCard').innerHTML = `<h1>${myPlace === 1 ? '🎉 승리!' : '게임 종료'}</h1><div class="note">내 순위: ${myPlace}등 · 진행 ${mins.toFixed(1)}분 · ${st.stats.turns}턴</div>
       <div id="resList">${list}</div>
-      <div id="resHi"><div class="hi"><b>💥 가장 큰 공격</b><span>${ma}</span></div><div class="hi"><b>📣 원카드 공격</b><span>${st.stats.callouts}회</span></div><div class="hi"><b>✨ MVP 증강</b><span>2단계 예정</span></div></div>
+      <div id="resHi"><div class="hi"><b>💥 가장 큰 공격</b><span>${ma}</span></div><div class="hi"><b>📣 원카드 공격</b><span>${st.stats.callouts}회</span></div><div class="hi"><b>✨ MVP 증강</b><span>${mvp}</span></div></div>
       <div class="mrow"><button class="jelly w" id="rLobby">로비로</button><button class="jelly g" id="rAgain">▶ 다시 하기</button></div>`;
     $('#result').classList.remove('hidden');
     $('#rLobby').onclick = toLobby;

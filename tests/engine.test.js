@@ -33,7 +33,7 @@ function C(s) {
 // 임의 상태 구성: hands 배열, top 카드, 나머지는 뽑는 더미
 function setup(hands, top, cfg, opt) {
   opt = opt || {};
-  const st = E.createGame(cfg || {}, hands.map((h, i) => ({ name: 'P' + i, isAI: false })), 5, 0);
+  const st = E.createGame(Object.assign({ augments: false }, cfg || {}), hands.map((h, i) => ({ name: 'P' + i, isAI: false })), 5, 0);
   const used = new Set(hands.flat().map(C)); used.add(C(top));
   (opt.discardExtra || []).forEach(x => used.add(C(x)));
   st.players.forEach((p, i) => { p.hand = hands[i].map(C); });
