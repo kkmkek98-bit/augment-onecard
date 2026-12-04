@@ -457,7 +457,10 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     timeLimit: 12,          // 분, 0 = 끔. 시간이 되면 남은 사람은 손패 적은 순
     endAtRemain: 2,         // 남은 사람이 이 수 이하가 되면 종료 (0 = 끔, 시작 인원보다 적을 때만)
     atk2: true, atkA: true, jokers: true, def3: true, J: true, Q: true, K: true, seven: true,
-    bjVal: 5, cjVal: 7,
+    // 공격 수치 (v11~): 첫 공격은 세게, 받아칠 때는 약하게 — 손패에 카드가 덜 쌓이게
+    twoVal: 2, aceVal: 3, spadeAVal: 3, bjVal: 5, cjVal: 5,
+    counterWeak: true,      // 받아칠 때는 아래 수치로 (2 / A / 조커)
+    twoCounter: 1, aceCounter: 2, jokerCounter: 3,
     counterCross: true,     // 2↔A 교차 받아치기
     jokerOnlyJoker: true,   // 조커 공격은 조커로만 받아치기
     anyAfterJoker: true,    // 조커(공격 처리 후) 위에는 아무 카드
@@ -491,7 +494,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     swap1: { g: 'S', name: '손패 교환', kind: 'active', uses: 2, desc: '손패 1장을 버리고 1장 뽑는다 (턴 유지)', v: 4, need: 'cards1' },
     sharp2: { g: 'S', name: '날카로운 2', kind: 'passive', desc: '내가 낸 2 공격 +1장', v: 4, small: true },
     sharpA: { g: 'S', name: '날카로운 A', kind: 'passive', desc: '내가 낸 A 공격 +1장', v: 4, small: true },
-    jokerPlus: { g: 'S', name: '조커 강화', kind: 'passive', desc: '내가 낸 조커 공격 +2장', v: 3, small: true },
+    jokerPlus: { g: 'S', name: '조커 강화', kind: 'passive', desc: '내가 낸 조커 공격 +1장', v: 3, small: true },
     three: { g: 'S', name: '3의 달인', kind: 'passive', desc: '3으로 무늬 상관없이 2 공격을 막는다', v: 4, small: true },
     firstAid: { g: 'S', name: '응급 처치', kind: 'active', uses: 1, desc: '받을 공격 장수를 절반으로 (내림, 최소 1장)', v: 5 },
     scout: { g: 'S', name: '정찰', kind: 'active', uses: 2, desc: '뽑는 더미 맨 위 1장을 몰래 본다', v: 1 },
@@ -499,7 +502,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     // 골드
     wildSuit: { g: 'G', name: '만능 무늬', kind: 'active', uses: 2, desc: '손패 1장을 원하는 무늬로 바꿔 낸다', v: 7, need: 'wild' },
     pickpocket: { g: 'G', name: '소매치기', kind: 'active', uses: 1, desc: '다음 사람 손패 중 무작위 3장을 보고 제일 좋은 1장을 가져온다. 대신 내 카드 1장을 준다', v: 5, need: 'cards1' },
-    thorns: { g: 'G', name: '가시', kind: 'passive', desc: '공격 카드를 낼 때마다 +1장', v: 6, small: true },
+    thorns: { g: 'G', name: '가시', kind: 'passive', desc: '받아칠 때 공격 +2장 (첫 공격엔 없음)', v: 6, small: true },
     whirl: { g: 'G', name: '회오리', kind: 'active', uses: 1, desc: '방향을 반대로 돌리고, 이번 턴이 끝나면 한 번 더', v: 6 },
     reflect: { g: 'G', name: '반사', kind: 'passive', desc: '3으로 막으면 공격한 사람이 1장 받는다', v: 3, small: true },
     counter: { g: 'G', name: '반격', kind: 'active', uses: 1, desc: '받을 누적 공격을 마지막으로 공격한 사람에게 그대로 돌려준다', v: 7 },
@@ -507,7 +510,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     xray: { g: 'G', name: '투시', kind: 'active', uses: 2, desc: '고른 한 명의 손패를 전부 5초 동안 본다', v: 2, need: 'target' },
     chain: { g: 'G', name: '사슬', kind: 'passive', desc: 'J가 2명을 건너뛴다', v: 4, small: true },
     dump: { g: 'G', name: '떠넘기기', kind: 'passive', desc: '원카드 공격에 성공하면 벌칙 대신 내 손패 2장을 넘긴다', v: 4 },
-    cap: { g: 'G', name: '상한선', kind: 'passive', desc: '공격은 최대 6장까지만 받는다', v: 6, small: true },
+    cap: { g: 'G', name: '상한선', kind: 'passive', desc: '공격은 최대 4장까지만 받는다', v: 6, small: true },
     wild7: { g: 'G', name: '와일드 7', kind: 'passive', desc: '7을 아무 카드 위에나 낼 수 있다 (공격 중 제외)', v: 6 },
     seal: { g: 'G', name: '봉인', kind: 'active', uses: 1, desc: '다음 사람은 다음 턴에 공격 카드를 못 낸다', v: 4 },
     share: { g: 'G', name: '나눔', kind: 'active', uses: 1, desc: '내 손패 2장을 골라 원하는 사람에게 준다 (1장은 남겨야 함)', v: 7, need: 'target+cards2' },
@@ -570,18 +573,25 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     if (c.r === 1) return !!cfg.atkA;
     return false;
   }
-  function attackVal(cfg, c) {
+  // counter: 이미 쌓인 공격 위에 얹는(받아치는) 경우
+  function attackVal(cfg, c, counter) {
+    if (counter && cfg.counterWeak) {
+      if (c.joker) return cfg.jokerCounter;
+      if (c.r === 2) return cfg.twoCounter;
+      if (c.r === 1) return cfg.aceCounter;
+      return 0;
+    }
     if (c.joker) return c.joker === 'B' ? cfg.bjVal : cfg.cjVal;
-    if (c.r === 2) return 2;
-    if (c.r === 1) return c.s === 'S' ? 5 : 3;
+    if (c.r === 2) return cfg.twoVal;
+    if (c.r === 1) return c.s === 'S' ? cfg.spadeAVal : cfg.aceVal;
     return 0;
   }
-  function attackValP(cfg, p, c) {
-    let v = attackVal(cfg, c);
-    if (c.joker && has(p, 'jokerPlus')) v += 2;
+  function attackValP(cfg, p, c, counter) {
+    let v = attackVal(cfg, c, counter);
+    if (c.joker && has(p, 'jokerPlus')) v += 1;
     if (!c.joker && c.r === 2 && has(p, 'sharp2')) v += 1;
     if (!c.joker && c.r === 1 && has(p, 'sharpA')) v += 1;
-    if (has(p, 'thorns')) v += 1;
+    if (counter && has(p, 'thorns')) v += 2;
     return v;
   }
   function isSpecial(cfg, c) {
@@ -922,7 +932,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     let n = st.attack;
     if (p.hand.length === 1 && augAvail(p, 'undying')) { useAug(st, p, 'undying', ev); return 0; }
     if (augAvail(p, 'immune')) { useAug(st, p, 'immune', ev); return 0; }
-    if (has(p, 'cap') && n > 6) { n = 6; fx(st, p, 'cap', ev); }
+    if (has(p, 'cap') && n > 4) { n = 4; fx(st, p, 'cap', ev); }
     if (has(p, 'armor')) { n = Math.max(1, n - 1); fx(st, p, 'armor', ev); }
     return n;
   }
@@ -996,10 +1006,11 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
             st.attack = 0;
           }
           if (isAttack(cfg, realC)) {
-            const add = attackValP(cfg, p, realC); st.attack += add; st.lastAttacker = pid; p.dealtAtk = (p.dealtAtk || 0) + add;
-            if (add > attackVal(cfg, realC)) fx(st, p, has(p, 'thorns') ? 'thorns' : realC.joker ? 'jokerPlus' : realC.r === 2 ? 'sharp2' : 'sharpA', ev);
+            const counter = st.attack > 0;
+            const add = attackValP(cfg, p, realC, counter); st.attack += add; st.lastAttacker = pid; p.dealtAtk = (p.dealtAtk || 0) + add;
+            if (add > attackVal(cfg, realC, counter)) fx(st, p, counter && has(p, 'thorns') ? 'thorns' : realC.joker ? 'jokerPlus' : realC.r === 2 ? 'sharp2' : 'sharpA', ev);
             if (st.attack > st.stats.maxAttack) { st.stats.maxAttack = st.attack; st.stats.maxAttackBy = pid; }
-            ev.push({ t: 'attack', pid, add, total: st.attack });
+            ev.push({ t: 'attack', pid, add, total: st.attack, counter });
           }
           last = { c, realC, suit };
         }
@@ -1690,7 +1701,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 
   const S = {
     name: store.get('name', ''), aiN: store.get('aiN', 3),
-    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); if (store.get('cfgv', 1) < 2) { delete c.limit; store.set('cfg', c); store.set('cfgv', 2); } return c; })()),
+    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); const ver = store.get('cfgv', 1); if (ver < 2) delete c.limit; if (ver < 3) ['bjVal', 'cjVal', 'twoVal', 'aceVal', 'spadeAVal', 'twoCounter', 'aceCounter', 'jokerCounter', 'counterWeak'].forEach(k => delete c[k]); if (ver < 3) { store.set('cfg', c); store.set('cfgv', 3); } return c; })()),
     personas: store.get('personas', []), fast: store.get('fast', false),
     vol: store.get('vol', 0.6), mute: store.get('mute', false), roomTotal: store.get('roomTotal', 4)
   };
@@ -1744,7 +1755,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     flip() { this.noise(0.07, 2600, 0.9, 0.55); this.noise(0.04, 900, 1, 0.3, 0.03); },
     draw(n) { for (let i = 0; i < Math.min(n || 1, 6); i++) this.noise(0.09, 1700, 0.7, 0.35, i * 0.07); },
     shuffle() { for (let i = 0; i < 14; i++) this.noise(0.05, 2000 + Math.random() * 1200, 1.2, 0.3, i * 0.035); },
-    attack(n) { this.tone(140, 0.28, 'square', 0.25, 0, 60); this.noise(0.2, 300, 0.7, 0.5); if (n >= 7) this.tone(90, 0.4, 'sawtooth', 0.2, 0.08, 40); },
+    attack(n) { this.tone(140, 0.28, 'square', 0.25, 0, 60); this.noise(0.2, 300, 0.7, 0.5); if (n >= 6) this.tone(90, 0.4, 'sawtooth', 0.2, 0.08, 40); },
     one() { this.tone(880, 0.12, 'triangle', 0.4); this.tone(1320, 0.22, 'triangle', 0.35, 0.1); },
     stamp() { this.tone(110, 0.25, 'sawtooth', 0.35, 0, 70); this.noise(0.12, 700, 0.8, 0.6); },
     turn() { this.tone(660, 0.09, 'sine', 0.25); this.tone(990, 0.12, 'sine', 0.2, 0.08); },
@@ -1757,7 +1768,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     seven() { [1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.18, i * 0.05)); },
     block() { this.tone(1200, 0.06, 'square', 0.2); this.noise(0.25, 4500, 2, 0.35, 0.01); this.tone(600, 0.3, 'triangle', 0.2, 0.02, 450); },
     tick(n) { this.tone(n <= 2 ? 1320 : 990, 0.06, 'square', 0.12); },
-    hit(n) { this.tone(70, 0.5, 'sawtooth', 0.35, 0, 35); this.noise(0.4, 250, 0.6, 0.6); if (n >= 12) this.noise(0.6, 120, 0.4, 0.6, 0.12); },
+    hit(n) { this.tone(70, 0.5, 'sawtooth', 0.35, 0, 35); this.noise(0.4, 250, 0.6, 0.6); if (n >= 9) this.noise(0.6, 120, 0.4, 0.6, 0.12); },
     aug(g) { const base = g === 'P' ? 523 : g === 'G' ? 440 : 392; [0, 4, 7, 12].forEach((k, i) => this.tone(base * Math.pow(2, k / 12), 0.18, 'triangle', 0.28, i * 0.06)); this.noise(0.3, 5000, 0.5, 0.15, 0.05); },
     augPhase() { [0, 7, 12, 16, 19].forEach((k, i) => this.tone(392 * Math.pow(2, k / 12), 0.22, 'sine', 0.25, i * 0.07)); }
   };
@@ -1816,8 +1827,8 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     { k: 'oneCardPenalty', l: '원카드 벌칙', o: [1, 2, 3], u: '장' },
     { k: 'augments', l: '✨ 증강 사용' },
     { h: '특수 카드' },
-    { k: 'atk2', l: '2 공격 (+2)' }, { k: 'atkA', l: 'A 공격 (+3, ♠A +5)' },
-    { k: 'jokers', l: '조커 (흑백 +5, 컬러 +7)' }, { k: 'def3', l: '3 방어 (같은 무늬 2)' },
+    { k: 'atk2', l: '2 공격 (+2)' }, { k: 'atkA', l: 'A 공격 (+3)' },
+    { k: 'jokers', l: '조커 공격 (+5)' }, { k: 'counterWeak', l: '받아칠 땐 약하게 (2 +1 · A +2 · 조커 +3)' }, { k: 'def3', l: '3 방어 (같은 무늬 2)' },
     { k: 'J', l: 'J 건너뛰기' }, { k: 'Q', l: 'Q 방향 반대' }, { k: 'K', l: 'K 한 번 더' }, { k: 'seven', l: '7 무늬 바꾸기' },
     { h: '세부 규칙' },
     { k: 'counterCross', l: '2↔A 교차 받아치기' }, { k: 'jokerOnlyJoker', l: '조커 공격은 조커로만' },
@@ -1894,10 +1905,10 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       ['시간 제한', cfg.timeLimit ? `${cfg.timeLimit}분 — 시간이 되면 남은 사람은 손패 적은 순으로 순위` : '없음', cfg.timeLimit > 0],
       ['남은 인원 종료', cfg.endAtRemain ? `남은 사람이 ${cfg.endAtRemain}명이 되면 종료 — 손패 적은 순으로 순위 (시작 인원이 그보다 많을 때만)` : '없음', cfg.endAtRemain > 0],
       ['파산', cfg.limit > 0 ? `손패 ${cfg.limit}장 이상이면 탈락 (카드는 뽑는 더미 아래로)` : '없음 — 카드가 아무리 쌓여도 탈락하지 않음', cfg.limit > 0],
-      ['2', '공격: 다음 사람 +2장', cfg.atk2],
-      ['A', '공격: +3장 (♠A는 +5장)', cfg.atkA],
-      ['조커', `흑백 +${cfg.bjVal}장 / 컬러 +${cfg.cjVal}장, 무늬 무관`, cfg.jokers],
-      ['받아치기', `공격 받는 중엔 공격 카드(무늬·숫자 맞게)로 누적 받아치기. 못 받으면 누적 장수만큼 받기<br>2↔A 교차: ${cfg.counterCross ? '가능' : '불가(같은 숫자끼리만)'} · 조커 공격: ${cfg.jokerOnlyJoker ? '조커로만' : '모든 공격 카드로'} 받아치기`, true],
+      ['2', `공격: 다음 사람 +${cfg.twoVal}장${cfg.counterWeak ? ` (받아칠 땐 +${cfg.twoCounter})` : ''}`, cfg.atk2],
+      ['A', `공격: +${cfg.aceVal}장${cfg.spadeAVal !== cfg.aceVal ? ` (♠A +${cfg.spadeAVal})` : ''}${cfg.counterWeak ? ` (받아칠 땐 +${cfg.aceCounter})` : ''}`, cfg.atkA],
+      ['조커', `${cfg.bjVal === cfg.cjVal ? `+${cfg.bjVal}장` : `흑백 +${cfg.bjVal}장 / 컬러 +${cfg.cjVal}장`}, 무늬 무관${cfg.counterWeak ? ` (받아칠 땐 +${cfg.jokerCounter})` : ''}`, cfg.jokers],
+      ['받아치기', `공격 받는 중엔 공격 카드(무늬·숫자 맞게)로 누적 받아치기. 못 받으면 누적 장수만큼 받기${cfg.counterWeak ? '<br><b>받아칠 때는 약하게 쌓임: 2 +' + cfg.twoCounter + ' · A +' + cfg.aceCounter + ' · 조커 +' + cfg.jokerCounter + '</b>' : ''}<br>2↔A 교차: ${cfg.counterCross ? '가능' : '불가(같은 숫자끼리만)'} · 조커 공격: ${cfg.jokerOnlyJoker ? '조커로만' : '모든 공격 카드로'} 받아치기`, true],
       ['3', '방어: 같은 무늬 2 공격을 막음 (A·조커는 못 막음)', cfg.def3],
       ['J', '다음 사람 건너뛰기 (2명이면 내가 한 번 더)', cfg.J],
       ['Q', '진행 방향 반대 (2명이면 내가 한 번 더)', cfg.Q],
@@ -2364,7 +2375,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
           }
           SFX.draw(e.n);
           if (e.negated) { banner(`✨ ${p.name} 공격 무효!`, '#d0bfff'); log(`${nm(e.pid)} 공격 무효!`, 'hot'); break; }
-          if (e.attacked && e.n >= 5) { shake(e.n >= 10 ? 2 : 1); SFX.hit(e.n); if (e.pid === me) flashRed(); }
+          if (e.attacked && e.n >= 5) { shake(e.n >= 8 ? 2 : 1); SFX.hit(e.n); if (e.pid === me) flashRed(); }
           if (e.attacked) { log(`${nm(e.pid)} ${e.by != null ? '' : '공격 '}<b style="color:#e03131">${e.n}장</b> 받음${e.n < e.want ? ` (더미 부족, ${e.want}장 중)` : ''}`, 'hot'); banner(`${p.name} +${e.n}장!`, '#ff8787'); }
           else if (!(e.aug && !e.n)) log(`${nm(e.pid)} ${e.n ? '1장 뽑음' : '뽑을 카드 없음'}${e.auto ? ' (시간 초과)' : ''}`, e.auto ? 'sys' : '');
           break;
@@ -2372,9 +2383,10 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         case 'attack': {
           const ab = $('#attackBig'); ab.classList.remove('apop'); void ab.offsetWidth; ab.classList.add('apop');
           const prev = e.total - e.add;
+          if (e.counter) log(`↩️ ${nm(e.pid)} 받아치기! +${e.add} → 누적 +${e.total}`, 'hot');
           ab.querySelector('.tr').textContent = prev > 0 ? `+${prev} →` : '';
-          ab.classList.toggle('big', e.total >= 7 && e.total < 12); ab.classList.toggle('huge', e.total >= 12);
-          if (e.total >= 12) { shake(2); flashRed(); } else if (e.total >= 7) shake(1);
+          ab.classList.toggle('big', e.total >= 6 && e.total < 9); ab.classList.toggle('huge', e.total >= 9);
+          if (e.total >= 9) { shake(2); flashRed(); } else if (e.total >= 6) shake(1);
           SFX.attack(e.total); break;
         }
         case 'block': banner('🛡 방어!', '#74c0fc'); SFX.block(); log(`${nm(e.pid)} 3으로 공격 ${e.amount}장 방어!`, 'hot'); break;

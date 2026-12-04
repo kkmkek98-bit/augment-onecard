@@ -75,25 +75,26 @@ const cons = st => E.checkCards(st).ok;
   ok('공격 받아 2장', st.players[1].hand.length === 4 && st.attack === 0 && st.cur === 2 && cons(st));
   // A 3장, ♠A 5장, 조커 5/7
   st = setup([['HA', 'C5'], ['D4']], 'H9'); P(st, 0, 'HA'); ok('A 공격 3', st.attack === 3);
-  st = setup([['SA', 'C5'], ['D4']], 'S9'); P(st, 0, 'SA'); ok('♠A 공격 5', st.attack === 5);
+  st = setup([['SA', 'C5'], ['D4']], 'S9'); P(st, 0, 'SA'); ok('♠A 공격 3 (v11)', st.attack === 3);
   st = setup([['BJ', 'C5'], ['D4']], 'H9'); P(st, 0, 'BJ'); ok('흑백 조커 5, 무늬 무관', st.attack === 5);
-  st = setup([['CJ', 'C5'], ['D4']], 'S9'); P(st, 0, 'CJ'); ok('컬러 조커 7', st.attack === 7);
+  st = setup([['CJ', 'C5'], ['D4']], 'S9'); P(st, 0, 'CJ'); ok('컬러 조커 5 (v11)', st.attack === 5);
   // 받아치기 누적
   st = setup([['H2', 'C5'], ['HA', 'D6'], ['S2', 'S4'], ['C9']], 'H9');
-  P(st, 0, 'H2'); ok('2→A 교차 받아치기 가능', P(st, 1, 'HA').ok && st.attack === 5);
+  P(st, 0, 'H2'); ok('2→A 교차 받아치기 (2 + 받아치기 A 2 = 4)', P(st, 1, 'HA').ok && st.attack === 4);
   ok('다른 무늬·다른 숫자 2는 A 위에 불가', !E.canPlay(E.ctxFor(st, 2), C('S2')));
   st = setup([['H2', 'C5'], ['S2', 'D6'], ['SA', 'S4'], ['C9', 'C8']], 'H9');
-  P(st, 0, 'H2'); P(st, 1, 'S2'); ok('같은 숫자 2→2', st.attack === 4);
-  P(st, 2, 'SA'); ok('2→♠A 누적 9', st.attack === 9);
-  D(st, 3); ok('누적 9장 받기', st.players[3].hand.length === 11 && cons(st));
+  P(st, 0, 'H2'); P(st, 1, 'S2'); ok('같은 숫자 2→2 (2 + 1 = 3)', st.attack === 3);
+  P(st, 2, 'SA'); ok('2→2→♠A 누적 (3 + 2 = 5)', st.attack === 5);
+  D(st, 3); ok('누적 5장 받기', st.players[3].hand.length === 7 && cons(st));
   // 교차 금지 옵션
   st = setup([['H2', 'C5'], ['HA', 'D6']], 'H9', { counterCross: false });
   P(st, 0, 'H2'); ok('교차 금지 시 2→A 불가', !E.canPlay(E.ctxFor(st, 1), C('HA')));
   // 조커 공격은 조커로만
   st = setup([['BJ', 'C5'], ['H2', 'CJ', 'D6']], 'H9');
-  P(st, 0, 'BJ'); ok('조커 공격에 2 불가', !E.canPlay(E.ctxFor(st, 1), C('H2'))); ok('조커 공격에 조커 가능', P(st, 1, 'CJ').ok && st.attack === 12);
+  P(st, 0, 'BJ'); ok('조커 공격에 2 불가', !E.canPlay(E.ctxFor(st, 1), C('H2'))); ok('조커 공격에 조커 (5 + 3 = 8)', P(st, 1, 'CJ').ok && st.attack === 8);
   // 2 공격 위에 조커
-  st = setup([['H2', 'C5'], ['BJ', 'D6']], 'H9'); P(st, 0, 'H2'); ok('2 위에 조커 받아치기', P(st, 1, 'BJ').ok && st.attack === 7);
+  st = setup([['H2', 'C5'], ['BJ', 'D6']], 'H9'); P(st, 0, 'H2'); ok('2 위에 조커 받아치기 (2 + 3 = 5)', P(st, 1, 'BJ').ok && st.attack === 5);
+  st = setup([['H2', 'C5'], ['HA', 'D6']], 'H9', { counterWeak: false }); P(st, 0, 'H2'); P(st, 1, 'HA'); ok('받아치기 약화 끄면 2 + 3 = 5', st.attack === 5);
   // 3 방어
   st = setup([['H2', 'C5'], ['H3', 'S3', 'D6'], ['C9']], 'H9');
   P(st, 0, 'H2');

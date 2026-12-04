@@ -17,7 +17,7 @@
 
   const S = {
     name: store.get('name', ''), aiN: store.get('aiN', 3),
-    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); if (store.get('cfgv', 1) < 2) { delete c.limit; store.set('cfg', c); store.set('cfgv', 2); } return c; })()),
+    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); const ver = store.get('cfgv', 1); if (ver < 2) delete c.limit; if (ver < 3) ['bjVal', 'cjVal', 'twoVal', 'aceVal', 'spadeAVal', 'twoCounter', 'aceCounter', 'jokerCounter', 'counterWeak'].forEach(k => delete c[k]); if (ver < 3) { store.set('cfg', c); store.set('cfgv', 3); } return c; })()),
     personas: store.get('personas', []), fast: store.get('fast', false),
     vol: store.get('vol', 0.6), mute: store.get('mute', false), roomTotal: store.get('roomTotal', 4)
   };
@@ -71,7 +71,7 @@
     flip() { this.noise(0.07, 2600, 0.9, 0.55); this.noise(0.04, 900, 1, 0.3, 0.03); },
     draw(n) { for (let i = 0; i < Math.min(n || 1, 6); i++) this.noise(0.09, 1700, 0.7, 0.35, i * 0.07); },
     shuffle() { for (let i = 0; i < 14; i++) this.noise(0.05, 2000 + Math.random() * 1200, 1.2, 0.3, i * 0.035); },
-    attack(n) { this.tone(140, 0.28, 'square', 0.25, 0, 60); this.noise(0.2, 300, 0.7, 0.5); if (n >= 7) this.tone(90, 0.4, 'sawtooth', 0.2, 0.08, 40); },
+    attack(n) { this.tone(140, 0.28, 'square', 0.25, 0, 60); this.noise(0.2, 300, 0.7, 0.5); if (n >= 6) this.tone(90, 0.4, 'sawtooth', 0.2, 0.08, 40); },
     one() { this.tone(880, 0.12, 'triangle', 0.4); this.tone(1320, 0.22, 'triangle', 0.35, 0.1); },
     stamp() { this.tone(110, 0.25, 'sawtooth', 0.35, 0, 70); this.noise(0.12, 700, 0.8, 0.6); },
     turn() { this.tone(660, 0.09, 'sine', 0.25); this.tone(990, 0.12, 'sine', 0.2, 0.08); },
@@ -84,7 +84,7 @@
     seven() { [1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.18, i * 0.05)); },
     block() { this.tone(1200, 0.06, 'square', 0.2); this.noise(0.25, 4500, 2, 0.35, 0.01); this.tone(600, 0.3, 'triangle', 0.2, 0.02, 450); },
     tick(n) { this.tone(n <= 2 ? 1320 : 990, 0.06, 'square', 0.12); },
-    hit(n) { this.tone(70, 0.5, 'sawtooth', 0.35, 0, 35); this.noise(0.4, 250, 0.6, 0.6); if (n >= 12) this.noise(0.6, 120, 0.4, 0.6, 0.12); },
+    hit(n) { this.tone(70, 0.5, 'sawtooth', 0.35, 0, 35); this.noise(0.4, 250, 0.6, 0.6); if (n >= 9) this.noise(0.6, 120, 0.4, 0.6, 0.12); },
     aug(g) { const base = g === 'P' ? 523 : g === 'G' ? 440 : 392; [0, 4, 7, 12].forEach((k, i) => this.tone(base * Math.pow(2, k / 12), 0.18, 'triangle', 0.28, i * 0.06)); this.noise(0.3, 5000, 0.5, 0.15, 0.05); },
     augPhase() { [0, 7, 12, 16, 19].forEach((k, i) => this.tone(392 * Math.pow(2, k / 12), 0.22, 'sine', 0.25, i * 0.07)); }
   };
@@ -143,8 +143,8 @@
     { k: 'oneCardPenalty', l: '원카드 벌칙', o: [1, 2, 3], u: '장' },
     { k: 'augments', l: '✨ 증강 사용' },
     { h: '특수 카드' },
-    { k: 'atk2', l: '2 공격 (+2)' }, { k: 'atkA', l: 'A 공격 (+3, ♠A +5)' },
-    { k: 'jokers', l: '조커 (흑백 +5, 컬러 +7)' }, { k: 'def3', l: '3 방어 (같은 무늬 2)' },
+    { k: 'atk2', l: '2 공격 (+2)' }, { k: 'atkA', l: 'A 공격 (+3)' },
+    { k: 'jokers', l: '조커 공격 (+5)' }, { k: 'counterWeak', l: '받아칠 땐 약하게 (2 +1 · A +2 · 조커 +3)' }, { k: 'def3', l: '3 방어 (같은 무늬 2)' },
     { k: 'J', l: 'J 건너뛰기' }, { k: 'Q', l: 'Q 방향 반대' }, { k: 'K', l: 'K 한 번 더' }, { k: 'seven', l: '7 무늬 바꾸기' },
     { h: '세부 규칙' },
     { k: 'counterCross', l: '2↔A 교차 받아치기' }, { k: 'jokerOnlyJoker', l: '조커 공격은 조커로만' },
@@ -221,10 +221,10 @@
       ['시간 제한', cfg.timeLimit ? `${cfg.timeLimit}분 — 시간이 되면 남은 사람은 손패 적은 순으로 순위` : '없음', cfg.timeLimit > 0],
       ['남은 인원 종료', cfg.endAtRemain ? `남은 사람이 ${cfg.endAtRemain}명이 되면 종료 — 손패 적은 순으로 순위 (시작 인원이 그보다 많을 때만)` : '없음', cfg.endAtRemain > 0],
       ['파산', cfg.limit > 0 ? `손패 ${cfg.limit}장 이상이면 탈락 (카드는 뽑는 더미 아래로)` : '없음 — 카드가 아무리 쌓여도 탈락하지 않음', cfg.limit > 0],
-      ['2', '공격: 다음 사람 +2장', cfg.atk2],
-      ['A', '공격: +3장 (♠A는 +5장)', cfg.atkA],
-      ['조커', `흑백 +${cfg.bjVal}장 / 컬러 +${cfg.cjVal}장, 무늬 무관`, cfg.jokers],
-      ['받아치기', `공격 받는 중엔 공격 카드(무늬·숫자 맞게)로 누적 받아치기. 못 받으면 누적 장수만큼 받기<br>2↔A 교차: ${cfg.counterCross ? '가능' : '불가(같은 숫자끼리만)'} · 조커 공격: ${cfg.jokerOnlyJoker ? '조커로만' : '모든 공격 카드로'} 받아치기`, true],
+      ['2', `공격: 다음 사람 +${cfg.twoVal}장${cfg.counterWeak ? ` (받아칠 땐 +${cfg.twoCounter})` : ''}`, cfg.atk2],
+      ['A', `공격: +${cfg.aceVal}장${cfg.spadeAVal !== cfg.aceVal ? ` (♠A +${cfg.spadeAVal})` : ''}${cfg.counterWeak ? ` (받아칠 땐 +${cfg.aceCounter})` : ''}`, cfg.atkA],
+      ['조커', `${cfg.bjVal === cfg.cjVal ? `+${cfg.bjVal}장` : `흑백 +${cfg.bjVal}장 / 컬러 +${cfg.cjVal}장`}, 무늬 무관${cfg.counterWeak ? ` (받아칠 땐 +${cfg.jokerCounter})` : ''}`, cfg.jokers],
+      ['받아치기', `공격 받는 중엔 공격 카드(무늬·숫자 맞게)로 누적 받아치기. 못 받으면 누적 장수만큼 받기${cfg.counterWeak ? '<br><b>받아칠 때는 약하게 쌓임: 2 +' + cfg.twoCounter + ' · A +' + cfg.aceCounter + ' · 조커 +' + cfg.jokerCounter + '</b>' : ''}<br>2↔A 교차: ${cfg.counterCross ? '가능' : '불가(같은 숫자끼리만)'} · 조커 공격: ${cfg.jokerOnlyJoker ? '조커로만' : '모든 공격 카드로'} 받아치기`, true],
       ['3', '방어: 같은 무늬 2 공격을 막음 (A·조커는 못 막음)', cfg.def3],
       ['J', '다음 사람 건너뛰기 (2명이면 내가 한 번 더)', cfg.J],
       ['Q', '진행 방향 반대 (2명이면 내가 한 번 더)', cfg.Q],
@@ -691,7 +691,7 @@
           }
           SFX.draw(e.n);
           if (e.negated) { banner(`✨ ${p.name} 공격 무효!`, '#d0bfff'); log(`${nm(e.pid)} 공격 무효!`, 'hot'); break; }
-          if (e.attacked && e.n >= 5) { shake(e.n >= 10 ? 2 : 1); SFX.hit(e.n); if (e.pid === me) flashRed(); }
+          if (e.attacked && e.n >= 5) { shake(e.n >= 8 ? 2 : 1); SFX.hit(e.n); if (e.pid === me) flashRed(); }
           if (e.attacked) { log(`${nm(e.pid)} ${e.by != null ? '' : '공격 '}<b style="color:#e03131">${e.n}장</b> 받음${e.n < e.want ? ` (더미 부족, ${e.want}장 중)` : ''}`, 'hot'); banner(`${p.name} +${e.n}장!`, '#ff8787'); }
           else if (!(e.aug && !e.n)) log(`${nm(e.pid)} ${e.n ? '1장 뽑음' : '뽑을 카드 없음'}${e.auto ? ' (시간 초과)' : ''}`, e.auto ? 'sys' : '');
           break;
@@ -699,9 +699,10 @@
         case 'attack': {
           const ab = $('#attackBig'); ab.classList.remove('apop'); void ab.offsetWidth; ab.classList.add('apop');
           const prev = e.total - e.add;
+          if (e.counter) log(`↩️ ${nm(e.pid)} 받아치기! +${e.add} → 누적 +${e.total}`, 'hot');
           ab.querySelector('.tr').textContent = prev > 0 ? `+${prev} →` : '';
-          ab.classList.toggle('big', e.total >= 7 && e.total < 12); ab.classList.toggle('huge', e.total >= 12);
-          if (e.total >= 12) { shake(2); flashRed(); } else if (e.total >= 7) shake(1);
+          ab.classList.toggle('big', e.total >= 6 && e.total < 9); ab.classList.toggle('huge', e.total >= 9);
+          if (e.total >= 9) { shake(2); flashRed(); } else if (e.total >= 6) shake(1);
           SFX.attack(e.total); break;
         }
         case 'block': banner('🛡 방어!', '#74c0fc'); SFX.block(); log(`${nm(e.pid)} 3으로 공격 ${e.amount}장 방어!`, 'hot'); break;

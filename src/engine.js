@@ -26,7 +26,10 @@
     timeLimit: 12,          // 분, 0 = 끔. 시간이 되면 남은 사람은 손패 적은 순
     endAtRemain: 2,         // 남은 사람이 이 수 이하가 되면 종료 (0 = 끔, 시작 인원보다 적을 때만)
     atk2: true, atkA: true, jokers: true, def3: true, J: true, Q: true, K: true, seven: true,
-    bjVal: 5, cjVal: 7,
+    // 공격 수치 (v11~): 첫 공격은 세게, 받아칠 때는 약하게 — 손패에 카드가 덜 쌓이게
+    twoVal: 2, aceVal: 3, spadeAVal: 3, bjVal: 5, cjVal: 5,
+    counterWeak: true,      // 받아칠 때는 아래 수치로 (2 / A / 조커)
+    twoCounter: 1, aceCounter: 2, jokerCounter: 3,
     counterCross: true,     // 2↔A 교차 받아치기
     jokerOnlyJoker: true,   // 조커 공격은 조커로만 받아치기
     anyAfterJoker: true,    // 조커(공격 처리 후) 위에는 아무 카드
@@ -60,7 +63,7 @@
     swap1: { g: 'S', name: '손패 교환', kind: 'active', uses: 2, desc: '손패 1장을 버리고 1장 뽑는다 (턴 유지)', v: 4, need: 'cards1' },
     sharp2: { g: 'S', name: '날카로운 2', kind: 'passive', desc: '내가 낸 2 공격 +1장', v: 4, small: true },
     sharpA: { g: 'S', name: '날카로운 A', kind: 'passive', desc: '내가 낸 A 공격 +1장', v: 4, small: true },
-    jokerPlus: { g: 'S', name: '조커 강화', kind: 'passive', desc: '내가 낸 조커 공격 +2장', v: 3, small: true },
+    jokerPlus: { g: 'S', name: '조커 강화', kind: 'passive', desc: '내가 낸 조커 공격 +1장', v: 3, small: true },
     three: { g: 'S', name: '3의 달인', kind: 'passive', desc: '3으로 무늬 상관없이 2 공격을 막는다', v: 4, small: true },
     firstAid: { g: 'S', name: '응급 처치', kind: 'active', uses: 1, desc: '받을 공격 장수를 절반으로 (내림, 최소 1장)', v: 5 },
     scout: { g: 'S', name: '정찰', kind: 'active', uses: 2, desc: '뽑는 더미 맨 위 1장을 몰래 본다', v: 1 },
@@ -68,7 +71,7 @@
     // 골드
     wildSuit: { g: 'G', name: '만능 무늬', kind: 'active', uses: 2, desc: '손패 1장을 원하는 무늬로 바꿔 낸다', v: 7, need: 'wild' },
     pickpocket: { g: 'G', name: '소매치기', kind: 'active', uses: 1, desc: '다음 사람 손패 중 무작위 3장을 보고 제일 좋은 1장을 가져온다. 대신 내 카드 1장을 준다', v: 5, need: 'cards1' },
-    thorns: { g: 'G', name: '가시', kind: 'passive', desc: '공격 카드를 낼 때마다 +1장', v: 6, small: true },
+    thorns: { g: 'G', name: '가시', kind: 'passive', desc: '받아칠 때 공격 +2장 (첫 공격엔 없음)', v: 6, small: true },
     whirl: { g: 'G', name: '회오리', kind: 'active', uses: 1, desc: '방향을 반대로 돌리고, 이번 턴이 끝나면 한 번 더', v: 6 },
     reflect: { g: 'G', name: '반사', kind: 'passive', desc: '3으로 막으면 공격한 사람이 1장 받는다', v: 3, small: true },
     counter: { g: 'G', name: '반격', kind: 'active', uses: 1, desc: '받을 누적 공격을 마지막으로 공격한 사람에게 그대로 돌려준다', v: 7 },
@@ -76,7 +79,7 @@
     xray: { g: 'G', name: '투시', kind: 'active', uses: 2, desc: '고른 한 명의 손패를 전부 5초 동안 본다', v: 2, need: 'target' },
     chain: { g: 'G', name: '사슬', kind: 'passive', desc: 'J가 2명을 건너뛴다', v: 4, small: true },
     dump: { g: 'G', name: '떠넘기기', kind: 'passive', desc: '원카드 공격에 성공하면 벌칙 대신 내 손패 2장을 넘긴다', v: 4 },
-    cap: { g: 'G', name: '상한선', kind: 'passive', desc: '공격은 최대 6장까지만 받는다', v: 6, small: true },
+    cap: { g: 'G', name: '상한선', kind: 'passive', desc: '공격은 최대 4장까지만 받는다', v: 6, small: true },
     wild7: { g: 'G', name: '와일드 7', kind: 'passive', desc: '7을 아무 카드 위에나 낼 수 있다 (공격 중 제외)', v: 6 },
     seal: { g: 'G', name: '봉인', kind: 'active', uses: 1, desc: '다음 사람은 다음 턴에 공격 카드를 못 낸다', v: 4 },
     share: { g: 'G', name: '나눔', kind: 'active', uses: 1, desc: '내 손패 2장을 골라 원하는 사람에게 준다 (1장은 남겨야 함)', v: 7, need: 'target+cards2' },
@@ -139,18 +142,25 @@
     if (c.r === 1) return !!cfg.atkA;
     return false;
   }
-  function attackVal(cfg, c) {
+  // counter: 이미 쌓인 공격 위에 얹는(받아치는) 경우
+  function attackVal(cfg, c, counter) {
+    if (counter && cfg.counterWeak) {
+      if (c.joker) return cfg.jokerCounter;
+      if (c.r === 2) return cfg.twoCounter;
+      if (c.r === 1) return cfg.aceCounter;
+      return 0;
+    }
     if (c.joker) return c.joker === 'B' ? cfg.bjVal : cfg.cjVal;
-    if (c.r === 2) return 2;
-    if (c.r === 1) return c.s === 'S' ? 5 : 3;
+    if (c.r === 2) return cfg.twoVal;
+    if (c.r === 1) return c.s === 'S' ? cfg.spadeAVal : cfg.aceVal;
     return 0;
   }
-  function attackValP(cfg, p, c) {
-    let v = attackVal(cfg, c);
-    if (c.joker && has(p, 'jokerPlus')) v += 2;
+  function attackValP(cfg, p, c, counter) {
+    let v = attackVal(cfg, c, counter);
+    if (c.joker && has(p, 'jokerPlus')) v += 1;
     if (!c.joker && c.r === 2 && has(p, 'sharp2')) v += 1;
     if (!c.joker && c.r === 1 && has(p, 'sharpA')) v += 1;
-    if (has(p, 'thorns')) v += 1;
+    if (counter && has(p, 'thorns')) v += 2;
     return v;
   }
   function isSpecial(cfg, c) {
@@ -491,7 +501,7 @@
     let n = st.attack;
     if (p.hand.length === 1 && augAvail(p, 'undying')) { useAug(st, p, 'undying', ev); return 0; }
     if (augAvail(p, 'immune')) { useAug(st, p, 'immune', ev); return 0; }
-    if (has(p, 'cap') && n > 6) { n = 6; fx(st, p, 'cap', ev); }
+    if (has(p, 'cap') && n > 4) { n = 4; fx(st, p, 'cap', ev); }
     if (has(p, 'armor')) { n = Math.max(1, n - 1); fx(st, p, 'armor', ev); }
     return n;
   }
@@ -565,10 +575,11 @@
             st.attack = 0;
           }
           if (isAttack(cfg, realC)) {
-            const add = attackValP(cfg, p, realC); st.attack += add; st.lastAttacker = pid; p.dealtAtk = (p.dealtAtk || 0) + add;
-            if (add > attackVal(cfg, realC)) fx(st, p, has(p, 'thorns') ? 'thorns' : realC.joker ? 'jokerPlus' : realC.r === 2 ? 'sharp2' : 'sharpA', ev);
+            const counter = st.attack > 0;
+            const add = attackValP(cfg, p, realC, counter); st.attack += add; st.lastAttacker = pid; p.dealtAtk = (p.dealtAtk || 0) + add;
+            if (add > attackVal(cfg, realC, counter)) fx(st, p, counter && has(p, 'thorns') ? 'thorns' : realC.joker ? 'jokerPlus' : realC.r === 2 ? 'sharp2' : 'sharpA', ev);
             if (st.attack > st.stats.maxAttack) { st.stats.maxAttack = st.attack; st.stats.maxAttackBy = pid; }
-            ev.push({ t: 'attack', pid, add, total: st.attack });
+            ev.push({ t: 'attack', pid, add, total: st.attack, counter });
           }
           last = { c, realC, suit };
         }
