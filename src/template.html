@@ -342,6 +342,45 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 .slot.game{background:#e9ecef;filter:grayscale(.6);cursor:default}
 .slot.probe{background:#fff;opacity:.7;cursor:default}
 .slot.dis{cursor:default}
+
+/* ---------- 조커잡기 모드 (v14~) ---------- */
+#game.jk .ocOnly{display:none!important}
+#game:not(.jk) .jkOnly{display:none!important}
+.modeSw{display:flex;gap:8px;margin-bottom:10px}
+.modeSw button{flex:1;font:inherit;font-size:20px;font-weight:900;padding:8px 0;border-radius:14px;border:3px solid var(--navy);background:#f1f3f5;color:var(--navy);cursor:pointer;box-shadow:0 4px 0 var(--navy)}
+.modeSw button.on{background:#ffd43b}
+.modeSw button:active{transform:translateY(2px);box-shadow:0 2px 0 var(--navy)}
+.card.augc{background:linear-gradient(160deg,#9775fa,#5f3dc4);border:2px solid #3b1f9e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.card.augc .ai{font-size:46px;line-height:1}.card.augc .at{font-size:14px;font-weight:900;letter-spacing:1px}
+#jCenter{position:absolute;left:615px;top:350px;width:700px;height:250px;transform:translate(-50%,-50%);pointer-events:none}
+#jCenter .jHead{position:absolute;left:0;right:0;top:0;text-align:center;font-size:21px;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55);white-space:nowrap}
+#jCenter .jHead .who{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;border:2px solid var(--navy);font-size:16px;margin:0 6px 0 4px;vertical-align:middle;text-shadow:none}
+#jCenter .jFan{position:absolute;left:0;right:0;top:50px;height:170px}
+#jCenter .jFan .card{top:0;pointer-events:auto;transition:left .25s ease,transform .16s ease,box-shadow .16s,filter .2s}
+#jCenter .jFan .card.can{cursor:pointer}
+#jCenter .jFan .card.can:hover{transform:translateY(-14px);box-shadow:0 0 0 4px var(--gold),0 12px 22px rgba(0,0,0,.45)}
+#jCenter .jFan .card.up{transform:translateY(-26px)}
+#jCenter .jFan .card.hov{transform:translateY(-14px);box-shadow:0 0 0 5px #ff922b,0 12px 22px rgba(0,0,0,.45)}
+#jCenter .jFan .card.no{filter:brightness(.45)}
+#jCenter .jFan .card.no::after{content:'✖';background:none;color:#ff6b6b;font-size:64px;font-weight:900;display:flex;align-items:center;justify-content:center;inset:0}
+#jCenter .jFan .card .card{left:0;top:0;pointer-events:none}
+#jCenter .jFan .card.mk-peek{box-shadow:0 0 0 5px #9775fa}
+#jCenter .jFan .card.mk-see{box-shadow:0 0 0 5px #4dabf7}
+#jCenter .jFan .card.mk-mind{box-shadow:0 0 0 6px #e03131,0 0 22px 6px rgba(224,49,49,.7)}
+#jCenter .jHandIc{position:absolute;top:8px;font-size:40px;transform:translateX(-50%);transition:left .15s ease;filter:drop-shadow(0 3px 0 rgba(0,0,0,.4));animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{margin-top:6px}}
+#jCenter .jSub{position:absolute;left:0;right:0;bottom:-30px;text-align:center;font-size:17px;font-weight:800;color:#ffe066;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+#jPile{position:absolute;left:615px;top:560px;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;pointer-events:none}
+#jPile .pc{position:relative;width:110px;height:70px}
+#jPile .pc .card{transform-origin:0 0;transform:scale(.45) rotate(var(--r));left:var(--x);top:0}
+#jPile .lb{background:rgba(0,0,0,.35);color:#fff;font-size:15px;font-weight:900;border-radius:10px;padding:3px 10px;white-space:nowrap}
+.seat.src{box-shadow:0 5px 0 var(--navy),0 0 0 5px #ff922b}
+#game.jk #hand .card{cursor:grab}
+#game.jk #hand .card.up{--lift:-30px;box-shadow:0 0 0 4px #ffd43b,0 10px 20px rgba(0,0,0,.4)}
+#game.jk #hand .card.hov{--lift:-18px;box-shadow:0 0 0 5px #ff922b,0 0 20px 6px rgba(255,146,43,.7)}
+#game.jk #hand .card.drag{transition:none;z-index:200!important;cursor:grabbing;--lift:-40px}
+#game.jk #hand .card.sel{--lift:-30px;box-shadow:0 0 0 5px #51cf66}
+#peekBox .pc .card.jface{position:relative;left:auto;top:auto}
 </style>
 </head>
 <body>
@@ -375,24 +414,27 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
   <div id="tableArea">
     <div id="felt"><div class="logo">AUGMENT ONE CARD</div></div>
     <div id="spot"></div>
-    <div id="dirRing"><svg viewBox="0 0 430 300"><g class="spin" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round">
+    <div id="dirRing" class="ocOnly"><svg viewBox="0 0 430 300"><g class="spin" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round">
       <path d="M215 22 A193 128 0 0 1 404 140" /><path d="M404 160 A193 128 0 0 1 215 278"/><path d="M215 278 A193 128 0 0 1 26 160"/><path d="M26 140 A193 128 0 0 1 215 22"/>
       <path d="M392 122 l12 18 l10 -20" /><path d="M233 270 l-18 8 l16 12"/><path d="M38 178 l-12 -18 l-10 20"/><path d="M197 30 l18 -8 l-16 -12"/></g></svg></div>
     <div id="seats"></div>
-    <div id="pileDraw" title="카드 뽑기"></div>
-    <div id="pileDiscard"></div>
-    <div id="effChip"></div>
-    <div id="attackBig" class="hidden"><div class="row"><span class="tr"></span><span class="n">+0</span></div><div class="l">공격 누적</div></div>
+    <div id="pileDraw" class="ocOnly" title="카드 뽑기"></div>
+    <div id="pileDiscard" class="ocOnly"></div>
+    <div id="effChip" class="ocOnly"></div>
+    <div id="jCenter" class="jkOnly"><div class="jHead"></div><div class="jFan"></div><div class="jHandIc hidden">👆</div><div class="jSub"></div></div>
+    <div id="jPile" class="jkOnly"></div>
+    <div id="attackBig" class="hidden ocOnly"><div class="row"><span class="tr"></span><span class="n">+0</span></div><div class="l">공격 누적</div></div>
     <div id="banner"></div>
     <div id="myBar">
       <div id="meBox"><div class="badge"></div><div><div class="nm"></div><div class="sub"></div></div></div>
       <div id="turnMsg"></div>
       <div id="timer" class="hidden"><i></i></div>
-      <button class="jelly r hidden" id="btnCall">원카드 공격!</button>
-      <button class="jelly y hidden" id="btnOne">원카드!</button>
-      <button class="jelly sm hidden" id="btnMulti">👯 여러 장 내기</button>
-      <button class="jelly y hidden" id="btnPick2">🎯 골라 뽑기</button>
-      <button class="jelly" id="btnDraw">카드 뽑기</button>
+      <button class="jelly r hidden ocOnly" id="btnCall">원카드 공격!</button>
+      <button class="jelly y hidden ocOnly" id="btnOne">원카드!</button>
+      <button class="jelly sm hidden ocOnly" id="btnMulti">👯 여러 장 내기</button>
+      <button class="jelly y hidden ocOnly" id="btnPick2">🎯 골라 뽑기</button>
+      <button class="jelly ocOnly" id="btnDraw">카드 뽑기</button>
+      <button class="jelly w jkOnly" id="btnShuf" title="내 패 섞기">🔀 섞기</button>
     </div>
     <div id="hand"></div>
     <div id="modeBar" class="hidden"></div>
