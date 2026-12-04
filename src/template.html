@@ -326,6 +326,22 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 .aw{display:flex;align-items:center;gap:8px;border:3px solid var(--navy);border-radius:14px;padding:5px 12px 5px 6px;background:#fff9db;box-shadow:0 3px 0 var(--navy);animation:rkin .5s cubic-bezier(.2,1.4,.4,1) backwards}
 .aw .ai{font-size:28px}.aw b{display:block;font-size:15px;color:var(--navy)}.aw span{font-size:13px;font-weight:800;color:#495057}
 .aw i{width:24px;height:24px;border-radius:50%;border:2px solid var(--navy);color:#fff;font-style:normal;font-weight:900;font-size:12px;display:inline-flex;align-items:center;justify-content:center;margin-right:3px}
+
+#rooms{display:flex;align-items:center;justify-content:center}
+#roomsCard{width:1360px;background:#fff;border:6px solid var(--navy);border-radius:32px;box-shadow:0 12px 0 var(--navy),0 30px 60px rgba(0,0,0,.5);padding:24px 32px;display:flex;flex-direction:column;gap:14px}
+#roomsCard h1{font-size:40px;font-weight:900;color:var(--navy);white-space:nowrap}
+#slotGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.slot{height:190px;border:4px solid var(--navy);border-radius:20px;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;box-shadow:0 5px 0 var(--navy);cursor:pointer;transition:transform .12s;background:#f8f9fa;font-family:inherit}
+.slot:hover:not(.dis){transform:translateY(-5px)}
+.slot .no{font-size:28px;font-weight:900;color:var(--navy)}
+.slot .sub{font-size:15px;font-weight:800;color:#495057}
+.slot .act{margin-top:4px;font-size:17px;font-weight:900;border:3px solid var(--navy);border-radius:12px;padding:4px 14px;color:var(--navy);background:#fff}
+.slot.empty{background:#f1f3f5;border-style:dashed}
+.slot.wait{background:linear-gradient(#d3f9d8,#b2f2bb)}
+.slot.wait .act{background:#51cf66;color:#fff}
+.slot.game{background:#e9ecef;filter:grayscale(.6);cursor:default}
+.slot.probe{background:#fff;opacity:.7;cursor:default}
+.slot.dis{cursor:default}
 </style>
 </head>
 <body>
@@ -340,7 +356,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         <div class="field">이름 <input id="inName" type="text" maxlength="8" placeholder="닉네임"></div>
         <div class="field">AI 인원 <div class="stepper"><button class="jelly sm w" id="aiMinus">−</button><b id="aiN">3</b><button class="jelly sm w" id="aiPlus">＋</button></div><span class="note">(총 2~10명)</span></div>
         <div id="seatPreview"></div>
-        <div class="note" style="margin-top:auto">🏠 방 만들기 → 초대 링크를 복사해 공유하면 친구들이 바로 들어와요. 빈자리는 AI가 채워요.</div>
+        <div class="note" style="margin-top:auto">🌐 멀티플레이 → 1~10번방 중 빈 방을 만들거나 열린 방을 눌러 바로 참가해요. 빈자리는 AI가 채워요.</div>
       </div>
       <div class="lcol" style="flex:1.4" id="lobbyOptsHome">
         <h2>⚙️ 방장 옵션 <span class="note">— 게임 중 "규칙" 버튼에서 확인</span></h2>
@@ -349,7 +365,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     </div>
     <div class="lbtns">
       <button class="jelly w" id="btnRules0">📜 규칙 보기</button>
-      <button class="jelly y" id="btnHost">🏠 방 만들기</button>
+      <button class="jelly y" id="btnHost">🌐 멀티플레이</button>
       <button class="jelly g" id="btnStart">▶ 혼자 하기 (AI)</button>
     </div>
   </div>
@@ -410,6 +426,17 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       <div class="lcol" style="flex:.8"><h2>💬 채팅</h2><div id="rChat" class="chatList"></div><div class="chatIn"><input id="rChatIn" maxlength="60" placeholder="메시지 (엔터)"><button class="jelly sm" id="rChatSend">전송</button></div></div>
     </div>
     <div class="lbtns"><button class="jelly w" id="rLeave">나가기</button><button class="jelly g" id="rStart">▶ 게임 시작</button><div id="rWait" class="hidden" style="font-size:24px;font-weight:900;color:var(--navy);align-self:center">⏳ 방장이 시작하길 기다리는 중…</div></div>
+  </div>
+</section>
+<section id="rooms" class="screen hidden">
+  <div id="roomsCard">
+    <div class="rTop"><h1>🌐 멀티플레이</h1>
+      <div class="field" style="flex:1">이름 <input id="lName" type="text" maxlength="8" placeholder="닉네임"></div>
+      <div class="field">반 코드 <input id="lCls" type="text" maxlength="10" placeholder="(선택)" style="width:130px"></div>
+      <button class="jelly sm w" id="lRefresh">🔄 새로고침</button></div>
+    <div class="note">같은 반 코드를 쓰는 사람끼리만 방이 보여요. 비워 두면 모두에게 보여요. 빈 방을 누르면 방장이 되고, 열린 방을 누르면 바로 참가해요.</div>
+    <div id="slotGrid"></div>
+    <div class="lbtns"><button class="jelly w" id="lBack">← 로비로</button></div>
   </div>
 </section>
 <section id="join" class="screen hidden">

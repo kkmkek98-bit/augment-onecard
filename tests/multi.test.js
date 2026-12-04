@@ -25,16 +25,26 @@ let fails = 0; const ok = (n, c, extra) => { console.log((c ? '  ✓ ' : '  ✗ 
   await host.goto(file + '?' + Q.replace('&fast=1', ''));
   await host.evaluate(() => { localStorage.setItem('aoc_fast', 'false'); localStorage.setItem('aoc_roomTotal', '6'); });
   await host.goto(file + '?' + Q.replace('&fast=1', ''));
-  await host.click('#btnHost'); await host.waitForTimeout(1500);
-  const code = (await host.textContent('#rCode')).trim();
-  ok('방 만들기 → 방 코드', /^[A-Z0-9]{5}$/.test(code), code);
+  await host.click('#btnHost');
+  ok('멀티플레이 → 방 목록 화면', await host.isVisible('#rooms'));
+  for (let i = 0; i < 30 && !(await host.$('[data-make="1"]')); i++) await host.waitForTimeout(300);
+  ok('빈 방 확인 (1번방 만들기 버튼)', !!(await host.$('[data-make="1"]')));
+  await host.click('[data-make="1"]'); await host.waitForTimeout(1500);
+  const code = await host.evaluate(() => __aoc.net.code);
+  ok('1번방 만들기 → 방 화면', await host.isVisible('#room') && (await host.textContent('#rCode')).includes('1번방'), code);
   const link = await host.inputValue('#rLink');
   ok('초대 링크에 방 코드', link.includes('room=' + code));
-  // 초대 링크로 참가
-  const c1 = await mkPage(c1ctx, '손님A'); await c1.goto(file + '?room=' + code + '&' + Q);
-  ok('링크로 들어오면 참가 화면', await c1.isVisible('#join'));
-  await c1.screenshot({ path: 'shots/multi_join.png' });
-  await c1.click('#jGo');
+  // 목록에서 눌러서 참가
+  const c1 = await mkPage(c1ctx, '손님A'); await c1.goto(file + '?' + Q);
+  await c1.click('#btnHost');
+  for (let i = 0; i < 30 && !(await c1.$('[data-join="1"]')); i++) await c1.waitForTimeout(300);
+  ok('방 목록에 1번방 (방장 이름·인원)', !!(await c1.$('[data-join="1"]')) && (await c1.textContent('[data-join="1"]')).includes('방장'));
+  const tList = Date.now(); for (let i = 0; i < 30 && (await c1.$$('[data-make]')).length < 9; i++) await c1.waitForTimeout(300);
+  ok('나머지 칸은 빈 방 (3초 안팎)', (await c1.$$('[data-make]')).length === 9, `${((Date.now() - tList) / 1000).toFixed(1)}초 더`);
+  await c1.screenshot({ path: 'shots/multi_list.png' });
+  await c1.click('[data-join="1"]');
+  for (let i = 0; i < 30 && !(await c1.isVisible('#room')); i++) await c1.waitForTimeout(300);
+  ok('목록에서 눌러 바로 참가', await c1.isVisible('#room'));
   const c2 = await mkPage(c2ctx, '손님B'); await c2.goto(file + '?room=' + code + '&autojoin=1&' + Q);
   await host.waitForTimeout(3000);
   ok('방장 화면에 3명', (await host.$$('#rSeats .rs:not(.ai)')).length === 3);

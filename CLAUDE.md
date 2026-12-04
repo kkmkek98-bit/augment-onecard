@@ -58,7 +58,8 @@
 - 방장→참가자: `{t:'up', evs, view, now}` (사람마다 `viewFor(st,pid)` + `NET.sanitize(evs,pid)`). 남의 카드 id(draw/handReset/callout/augFx.hits)와 남의 `priv` 이벤트는 절대 안 보냄.
 - 참가자는 `NET.stFromView()`로 엔진 모양 상태를 재구성해서 같은 UI 코드로 그림(남의 손패는 -1 채움). 시간은 `now`로 오프셋 보정.
 - 하트비트 2초. 9초 무응답 → `p.away=true, isAI=true` (AI 대신). 같은 토큰(localStorage `aoc_tok`)으로 다시 들어오면 자리 돌려받음 + `start` 재전송.
-- 방: 초대 링크 `?room=CODE`, peer id `aoc-onecard-CODE`. 입장 순서 = 자리 번호, 최대 10명, 게임 중엔 새 입장 거부. 총 인원 스테퍼로 빈자리 AI.
+- **방 목록 (v12~):** 로비 "🌐 멀티플레이" → 1~10번방 칸. 방 코드 = `<반코드>-r<번호>` (반코드 비우면 `open`), peer id `aoc-onecard-<방코드>`. 목록은 칸마다 `{t:'probe'}` 연결 → 방장이 `{t:'info', host, n, total, inGame}` 응답. 3초 안에 응답 없으면 빈 방(없는 peer는 시그널 서버가 5초 뒤에야 알려 줌), 6초마다 다시 확인. 빈 칸 누르면 방장, 열린 칸 누르면 바로 참가. 같은 칸을 동시에 만들면 `unavailable-id` → 안내 후 목록 새로고침.
+- 방: 초대 링크 `?room=CODE`(대소문자 그대로), peer id `aoc-onecard-CODE`. 입장 순서 = 자리 번호, 최대 10명, 게임 중엔 새 입장 거부. 총 인원 스테퍼로 빈자리 AI.
 - 채팅: 방 화면 + 게임 중 채팅 탭(새 채팅 빨간 점). 60자, 0.4초 연타 제한.
 - 테스트: `node tests/multi.test.js augment-onecard_vN.html` (로컬 PeerServer 127.0.0.1:9000, 방장+참가자 2, 비공개·위반 거부·끊김 인계·재접속·끝까지·다시 하기). URL `peerhost`/`peerport`/`autojoin` 파라미터는 테스트용.
 - 의존성: `/home/claude/aoc-deps` (peer, express), `tests/peerjs.min.js` (테스트에서 unpkg 대신 주입).
@@ -81,6 +82,7 @@
 - [x] v4: 증강 시작 1번만 + 칸별 등급 40/40/20 + 모든 모드 증강 카드
 - [x] 3단계: 멀티 (PeerJS, 초대 링크, 채팅) (v5)
 - [x] 4단계: 연출·효과음·결과 화면 다듬기 (v6)
+- [x] v12: 멀티 방 목록(1~10번방, 반 코드) — 코드 안 알려 줘도 눌러서 참가
 - [x] v11: 공격 수치 조정(첫 공격 +2/+3/+5, 받아치기 +1/+2/+3) + 증강 3개(조커 강화 +1, 가시 받아칠 때 +2, 상한선 4장) + 연출 기준
 - [x] v10: 증강 카드 → 랜덤 지급 대신 새로고침 없는 3택1
 - [x] v9: 카드가 모자라면 새 덱 추가

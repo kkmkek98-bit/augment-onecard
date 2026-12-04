@@ -19,7 +19,7 @@
     name: store.get('name', ''), aiN: store.get('aiN', 3),
     cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); const ver = store.get('cfgv', 1); if (ver < 2) delete c.limit; if (ver < 3) ['bjVal', 'cjVal', 'twoVal', 'aceVal', 'spadeAVal', 'twoCounter', 'aceCounter', 'jokerCounter', 'counterWeak'].forEach(k => delete c[k]); if (ver < 3) { store.set('cfg', c); store.set('cfgv', 3); } return c; })()),
     personas: store.get('personas', []), fast: store.get('fast', false),
-    vol: store.get('vol', 0.6), mute: store.get('mute', false), roomTotal: store.get('roomTotal', 4)
+    vol: store.get('vol', 0.6), mute: store.get('mute', false), roomTotal: store.get('roomTotal', 4), cls: store.get('cls', '')
   };
   if (params.get('n')) S.aiN = Math.max(1, Math.min(9, (+params.get('n') || 4) - 1));
   if (params.get('fast') === '1') S.fast = true;
@@ -200,7 +200,7 @@
   $('#aiMinus').onclick = () => { S.aiN = Math.max(1, S.aiN - 1); saveLobby(); buildSeatPreview(); SFX.click(); };
   $('#aiPlus').onclick = () => { S.aiN = Math.min(9, S.aiN + 1); saveLobby(); buildSeatPreview(); SFX.click(); };
   $('#btnStart').onclick = () => { SFX.init(); startGame(); };
-  $('#btnHost').onclick = () => { SFX.init(); NET.createRoom(); };
+  $('#btnHost').onclick = () => { SFX.init(); NET.browse(); };
   $('#btnRules0').onclick = () => showRules(S.cfg);
   buildOpts(); buildSeatPreview();
 
@@ -278,7 +278,7 @@
 
   /* ---------------- 게임 시작/종료 ---------------- */
   function showScreen(id) {
-    ['#lobby', '#room', '#join', '#game', '#result'].forEach(q => $(q).classList.toggle('hidden', q !== id));
+    ['#lobby', '#rooms', '#room', '#join', '#game', '#result'].forEach(q => $(q).classList.toggle('hidden', q !== id));
   }
   function toLobby() {
     clearInterval(loopId); loopId = 0; st = null; table = null; resultShown = false;
@@ -1051,17 +1051,23 @@
     noPeerLib() { return typeof window.Peer !== 'function'; },
 
     /* ---------------- 방장 ---------------- */
-    createRoom(tries) {
-      if (this.noPeerLib()) { openModal('<h2>멀티플레이를 쓸 수 없어요</h2><div class="note">PeerJS를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div><div class="mrow"><button class="jelly" id="mClose">닫기</button></div>'); $('#mClose').onclick = closeModal; return; }
+    // 방 칸(1~10번방): peer id = aoc-onecard-<반코드>-r<번호>
+    ns() { return (S.cls || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'open'; },
+    slotCode(n) { return this.ns() + '-r' + n; },
+    label(code) { const m = /-r(\d+)$/.exec(code || ''); return m ? m[1] + '번방' : code; },
+    noLibModal() { openModal('<h2>멀티플레이를 쓸 수 없어요</h2><div class="note">PeerJS를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div><div class="mrow"><button class="jelly" id="mClose">닫기</button></div>'); $('#mClose').onclick = closeModal; },
+    createRoom(slot, tries) {
+      if (this.noPeerLib()) { this.noLibModal(); return; }
       this.leave();
-      this.role = 'host'; this.code = this.newCode(); this.myToken = this.token();
+      this.role = 'host'; this.code = slot ? this.slotCode(slot) : this.newCode(); this.myToken = this.token();
       this.members = [{ token: this.myToken, name: S.name || '방장', conn: null, lastSeen: performance.now(), host: true }];
       this.banner('방을 만드는 중…');
       const peer = this.peer = new window.Peer(this.peerId(this.code), this.peerOpts());
       peer.on('open', () => { this.banner(''); this.enterRoom(); this.startHB(); });
       peer.on('connection', conn => this.onConn(conn));
       peer.on('error', e => {
-        if (e.type === 'unavailable-id' && (tries || 0) < 3) { this.createRoom((tries || 0) + 1); return; }
+        if (e.type === 'unavailable-id' && slot) { this.leave(); this.browse(); openModal(`<h2>${slot}번방은 방금 누가 만들었어요</h2><div class="note">목록을 새로 불러왔어요. 다른 방을 골라 주세요.</div><div class="mrow"><button class="jelly" id="mClose">확인</button></div>`); $('#mClose').onclick = closeModal; return; }
+        if (e.type === 'unavailable-id' && (tries || 0) < 3) { this.createRoom(null, (tries || 0) + 1); return; }
         if (e.type === 'peer-unavailable') return;
         this.banner('연결 오류: ' + (e.type || e.message), 'bad');
       });
@@ -1075,6 +1081,11 @@
     hostRecv(conn, d) {
       if (!d || typeof d !== 'object') return;
       let m = this.members.find(x => x.conn === conn);
+      if (d.t === 'probe') {
+        this.send(conn, { t: 'info', host: this.members[0].name, n: this.members.filter(x => x.host || (x.conn && x.conn.open)).length, total: Math.max(S.roomTotal || 4, this.members.length), inGame: this.inGame });
+        setTimeout(() => { try { conn.close(); } catch (e) { } }, 400);
+        return;
+      }
       if (d.t === 'hello') {
         const tok = String(d.token || '').slice(0, 20);
         const name = String(d.name || '손님').replace(/[<>]/g, '').trim().slice(0, 8) || '손님';
@@ -1214,11 +1225,46 @@
       }, 2000);
     },
 
+    /* ---------------- 방 목록 (1~10번방) ---------------- */
+    browse() {
+      if (this.noPeerLib()) { this.noLibModal(); return; }
+      this.leave();
+      this.role = 'browse'; this.slots = new Array(10).fill(null).map(() => ({ st: 'probe' }));
+      $('#lName').value = S.name; $('#lCls').value = S.cls;
+      showScreen('#rooms'); renderSlots();
+      const peer = this.peer = new window.Peer(undefined, this.peerOpts());
+      peer.on('open', () => this.probeAll());
+      peer.on('error', e => {
+        if (e.type !== 'peer-unavailable') return;
+        const m = /(aoc-onecard-\S+)/.exec(String(e.message || ''));
+        const n = m ? this.slotOfId(m[1]) : 0;
+        if (n) this.setSlot(n, { st: 'empty' });
+      });
+      clearInterval(this.browseTimer);
+      this.browseTimer = setInterval(() => { if (this.role === 'browse' && !$('#rooms').classList.contains('hidden')) this.probeAll(); }, 6000);
+    },
+    slotOfId(id) { for (let n = 1; n <= 10; n++) if (this.peerId(this.slotCode(n)) === id) return n; return 0; },
+    setSlot(n, v) { if (this.role !== 'browse') return; this.slots[n - 1] = v; renderSlots(); },
+    probeAll() {
+      if (this.role !== 'browse' || !this.peer || !this.peer.open) return;
+      for (let n = 1; n <= 10; n++) this.probe(n);
+    },
+    probe(n) {
+      const id = this.peerId(this.slotCode(n));
+      let done = false;
+      const conn = this.peer.connect(id, { serialization: 'json', reliable: true });
+      const fin = v => { if (done) return; done = true; try { conn.close(); } catch (e) { } if (v) this.setSlot(n, v); };
+      conn.on('open', () => this.send(conn, { t: 'probe' }));
+      conn.on('data', d => { if (d && d.t === 'info') fin({ st: d.inGame ? 'game' : 'wait', host: String(d.host || '').slice(0, 8), n: d.n | 0, total: d.total | 0 }); });
+      conn.on('error', () => fin({ st: 'empty' }));
+      setTimeout(() => fin(this.slots[n - 1] && this.slots[n - 1].st === 'probe' ? { st: 'empty' } : null), 3000); // 없는 방은 시그널 서버가 5초 뒤에야 알려 줘서, 3초 안에 응답 없으면 빈 방으로 봄
+    },
+
     /* ---------------- 참가자 ---------------- */
     showJoin(code) {
-      this.code = code.replace(/[^A-Z0-9]/g, '').slice(0, 5);
+      this.code = String(code).replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
       showScreen('#join');
-      $('#jCode').textContent = '방 ' + this.code;
+      $('#jCode').textContent = this.label(this.code).endsWith('번방') ? this.label(this.code) : '방 ' + this.code;
       $('#jName').value = S.name;
       $('#jMsg').textContent = '';
       if (params.get('autojoin') === '1') setTimeout(() => $('#jGo').click(), 300);
@@ -1345,7 +1391,7 @@
       if (!msg.sys) SFX.click();
     },
     leave() {
-      clearInterval(this.hbId);
+      clearInterval(this.hbId); clearInterval(this.browseTimer);
       if (this.role === 'host') for (const m of this.members) if (m.conn) { this.send(m.conn, { t: 'reject', msg: '방장이 방을 닫았어요.' }); }
       const p = this.peer; this.peer = null;
       if (p) setTimeout(() => { try { p.destroy(); } catch (e) { } }, 300);
@@ -1354,8 +1400,29 @@
       this.banner('');
     }
   };
+  function renderSlots() {
+    const box = $('#slotGrid'); if (!box || !NET.slots) return;
+    box.innerHTML = NET.slots.map((s, i) => {
+      const n = i + 1;
+      if (s.st === 'probe') return `<div class="slot probe"><div class="no">${n}번방</div><div class="sub">확인 중…</div></div>`;
+      if (s.st === 'empty') return `<button class="slot empty" data-make="${n}"><div class="no">${n}번방</div><div class="sub">빈 방</div><div class="act">🏠 방 만들기</div></button>`;
+      if (s.st === 'game') return `<div class="slot game dis"><div class="no">${n}번방</div><div class="sub">👑 ${esc(s.host)}</div><div class="sub">🎮 게임 중 · ${s.n}명</div></div>`;
+      return `<button class="slot wait" data-join="${n}"><div class="no">${n}번방</div><div class="sub">👑 ${esc(s.host)}</div><div class="sub">👥 ${s.n}명 대기 중 (총 ${Math.max(s.total, s.n)}자리)</div><div class="act">참가하기 →</div></button>`;
+    }).join('');
+    box.querySelectorAll('[data-make]').forEach(b => b.onclick = () => { if (!saveListName()) return; SFX.click(); NET.createRoom(+b.dataset.make); });
+    box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { if (!saveListName()) return; SFX.click(); const code = NET.slotCode(+b.dataset.join); NET.leave(); NET.showJoin(code); $('#jName').value = S.name; NET.join(); });
+  }
+  function saveListName() {
+    S.name = ($('#lName').value || '').trim().slice(0, 8);
+    if (!S.name) { $('#lName').focus(); $('#lName').style.borderColor = '#e03131'; return false; }
+    saveLobby(); return true;
+  }
+  $('#lName').oninput = () => { $('#lName').style.borderColor = ''; };
+  $('#lCls').onchange = () => { S.cls = ($('#lCls').value || '').trim().slice(0, 10); store.set('cls', S.cls); NET.slots = NET.slots.map(() => ({ st: 'probe' })); renderSlots(); NET.probeAll(); };
+  $('#lRefresh').onclick = () => { NET.slots = NET.slots.map(() => ({ st: 'probe' })); renderSlots(); NET.probeAll(); };
+  $('#lBack').onclick = () => { NET.leave(); showScreen('#lobby'); };
   function renderRoom(info) {
-    $('#rCode').textContent = info.code;
+    $('#rCode').textContent = NET.label(info.code);
     $('#rLink').value = NET.inviteLink();
     const isHost = NET.role === 'host';
     const total = info.total;
@@ -1436,6 +1503,6 @@
     confetti();
   }
 
-  if (params.get('room')) NET.showJoin(params.get('room').toUpperCase());
+  if (params.get('room')) NET.showJoin(params.get('room'));
   else if (params.get('auto') === '1') setTimeout(startGame, 200);
 })();
