@@ -130,13 +130,24 @@ const cons = st => E.checkCards(st).ok;
   st = setup([['H2'], ['D4']], 'H9', { finishOnSpecial: false }); ok('특수 카드로 끝내기 금지', !E.canPlay(E.ctxFor(st, 0), C('H2')));
   // 공격으로 끝내면 공격은 다음 사람에게
   st = setup([['H2'], ['D4', 'D5'], ['S4', 'S5'], ['C4', 'C5']], 'H9'); P(st, 0, 'H2'); ok('공격으로 끝내도 공격 유지', st.attack === 2 && st.cur === 1 && st.players[0].place === 1);
-  // 원카드 선언
-  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4']], 'H9');
+  // 원카드 — 먼저 외치기 (v13 기본)
+  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4', 'S6']], 'H9');
+  P(st, 0, 'H5');
+  ok('먼저 외치기: 1장 되는 순간 남도 외칠 수 있음', E.act(st, 2, { t: 'callout', target: 0 }, 1001).ok && st.players[0].hand.length === 2 && st.players[0].oc === null && cons(st));
+  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4', 'S6']], 'H9');
+  P(st, 0, 'H5');
+  ok('먼저 외치기: 본인이 먼저 누르면 안전', E.act(st, 0, { t: 'declare' }, 1001).ok && !E.act(st, 2, { t: 'callout', target: 0 }, 1002).ok && st.players[0].hand.length === 1);
+  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4', 'S6']], 'H9');
+  P(st, 0, 'H5'); E.tick(st, 99999);
+  ok('먼저 외치기: 시간이 지나도 본인 선언 가능 (마감 없음)', st.players[0].oc.st === 'win' && E.act(st, 0, { t: 'declare' }, 99999).ok);
+  // 원카드 — 본인 3초 유예 (옵션)
+  const OLD = { oneCardRace: false, oneCardPenalty: 2 };
+  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4']], 'H9', OLD);
   P(st, 0, 'H5'); ok('1장 되면 선언 대기', st.players[0].oc && st.players[0].oc.st === 'win');
   ok('대기 중엔 지적 불가', !E.act(st, 1, { t: 'callout', target: 0 }, 1500).ok);
   ok('선언 성공', E.act(st, 0, { t: 'declare' }, 1500).ok && st.players[0].oc.st === 'ok');
   ok('선언 후 지적 불가', !E.act(st, 1, { t: 'callout', target: 0 }, 5000).ok);
-  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4']], 'H9');
+  st = setup([['H5', 'H6'], ['D4', 'D5'], ['S4']], 'H9', OLD);
   P(st, 0, 'H5'); E.tick(st, 1000 + 3000);
   ok('3초 지나면 지적 가능 상태', st.players[0].oc.st === 'vul');
   ok('3초 지나면 선언 불가', !E.act(st, 0, { t: 'declare' }, 4100).ok);

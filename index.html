@@ -495,7 +495,8 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     finishOnSpecial: true,  // 특수 카드로 끝내기 허용
     extraDeck: true,        // 뽑을 카드가 하나도 없으면 새 덱 추가 (v9~, 최대 5덱)
     autoRecycle: true,      // 버린 더미는 최근 한 바퀴(남은 인원 수)만 남기고 나머지는 매 턴 뽑는 더미로 (v8~)
-    oneCardSec: 3, oneCardPenalty: 2,
+    oneCardRace: true,      // (v13~) 원카드는 먼저 외치는 사람이 이김: 1장 되는 순간 누구나 누를 수 있음, 남이 먼저 누르면 본인이 벌칙
+    oneCardSec: 3, oneCardPenalty: 1, // oneCardSec는 '본인 3초 유예' 규칙(oneCardRace 끔)일 때만
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
     augments: true,         // 증강 사용
     augPickSec: 20,         // 증강 선택 제한 시간
@@ -512,9 +513,9 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     // 실버
     light: { g: 'S', name: '가벼운 손', kind: 'instant', desc: '손패 1장을 골라 버린다', v: 5 },
     armor: { g: 'S', name: '두꺼운 갑옷', kind: 'passive', desc: '공격을 받을 때 1장 덜 받는다 (최소 1장)', v: 6, small: true },
-    oc6: { g: 'S', name: '원카드 여유', kind: 'passive', desc: '원카드 선언 시간 3초 → 6초', v: 2 },
+    oc6: { g: 'S', name: '원카드 여유', kind: 'passive', desc: '내가 원카드가 되면 1.5초 동안은 나만 외칠 수 있다 (유예 규칙일 땐 3초 → 6초)', v: 3 },
     sharpEye: { g: 'S', name: '눈썰미', kind: 'passive', desc: '내 원카드 공격이 성공하면 벌칙 +1장', v: 3, small: true },
-    ironface: { g: 'S', name: '철판', kind: 'passive', desc: '원카드 공격을 당하면 벌칙 1장 덜 받는다', v: 3, small: true },
+    ironface: { g: 'S', name: '철판', kind: 'passive', desc: '원카드 공격을 당하면 벌칙 1장 덜 받는다 (0장까지)', v: 3, small: true },
     seven: { g: 'S', name: '무늬 마술사', kind: 'passive', desc: '7을 낼 때 손패 1장을 골라 같이 버린다', v: 5, small: true },
     relaxed: { g: 'S', name: '느긋함', kind: 'passive', desc: '내 턴 제한 +15초', v: 1 },
     pick2: { g: 'S', name: '골라 뽑기', kind: 'active', uses: 2, desc: '1장 뽑을 때 2장을 보고 좋은 쪽을 가진다. 낼 수 있는 카드면 이어서 낸다', v: 5 },
@@ -715,6 +716,12 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     ev.push({ t: 'turn', pid: idx, turnId: st.turnId });
   }
   function turnSecFor(st, p) { return st.cfg.turnSec + (has(p, 'relaxed') ? 15 : 0); }
+  // 남이 원카드 공격(먼저 외치기)을 할 수 있는 상태인가
+  function callable(st, tg, now) {
+    if (!tg || !tg.oc || tg.status !== 'playing') return false;
+    if (tg.oc.st === 'vul') return true;
+    return !!st.cfg.oneCardRace && tg.oc.st === 'win' && now >= (tg.oc.grace || 0);
+  }
   function ocSecFor(st, p) { return has(p, 'oc6') ? 6 : st.cfg.oneCardSec; }
 
   function createGame(cfgIn, specs, seed, now) {
@@ -895,7 +902,10 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       return;
     }
     if (p.hand.length === 1) {
-      if (!p.oc) { p.oc = { st: 'win', dl: now + ocSecFor(st, p) * 1000, id: ++st.seq }; ev.push({ t: 'oneWindow', pid: p.id }); }
+      if (!p.oc) {
+        p.oc = st.cfg.oneCardRace ? { st: 'win', dl: 0, grace: has(p, 'oc6') ? now + 1500 : now, id: ++st.seq } : { st: 'win', dl: now + ocSecFor(st, p) * 1000, grace: 0, id: ++st.seq };
+        ev.push({ t: 'oneWindow', pid: p.id });
+      }
     } else p.oc = null;
     if (p.choice && p.choice.n > p.hand.length) p.choice.n = p.hand.length;
     if (st.cfg.limit > 0 && p.hand.length >= st.cfg.limit) bankrupt(st, p, ev);
@@ -1119,7 +1129,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         const tg = st.players[a.target];
         if (!tg || tg.id === pid) return fail('잘못된 대상');
         if (p.status === 'bankrupt') return fail('파산한 플레이어');
-        if (!tg.oc || tg.oc.st !== 'vul') return fail('지적할 수 없습니다');
+        if (!callable(st, tg, now)) return fail('지금은 외칠 수 없습니다');
         tg.oc = null;
         st.stats.callouts++; p.called = (p.called || 0) + 1;
         if (has(p, 'dump') && p.status === 'playing' && p.hand.length >= 2) {
@@ -1133,7 +1143,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         } else {
           let n = cfg.oneCardPenalty;
           if (has(p, 'sharpEye')) { n++; fx(st, p, 'sharpEye', ev); }
-          if (has(tg, 'ironface')) { n = Math.max(1, n - 1); fx(st, tg, 'ironface', ev); }
+          if (has(tg, 'ironface')) { n = Math.max(0, n - 1); fx(st, tg, 'ironface', ev); }
           const d = drawCards(st, tg, n, ev, now, false);
           ev.push({ t: 'callout', pid, target: tg.id, n: d.got.length, cards: d.got });
         }
@@ -1394,7 +1404,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       return ev;
     }
     for (const p of st.players) {
-      if (p.oc && p.oc.st === 'win' && now >= p.oc.dl) { p.oc.st = 'vul'; ev.push({ t: 'oneVul', pid: p.id }); }
+      if (!st.cfg.oneCardRace && p.oc && p.oc.st === 'win' && now >= p.oc.dl) { p.oc.st = 'vul'; ev.push({ t: 'oneVul', pid: p.id }); }
       if (p.augOffers && p.augOffers.length && now >= p.augOffers[0].dl) {
         const r = act(st, p.id, { t: 'augCardPick', idx: Math.floor(rand(st) * 3), auto: true }, now);
         for (const e of r.ev) ev.push(e);
@@ -1434,7 +1444,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         rerolled: ph.rerolled[pid] ? ph.rerolled[pid].slice() : null, done: Object.assign({}, ph.done) } : null,
       players: st.players.map(p => ({
         id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, count: p.hand.length,
-        status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl } : null,
+        status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl, grace: p.oc.grace || 0 } : null,
         augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away, picking: !!((p.augOffers && p.augOffers.length) || p.picking),
         s: { played: p.played || 0, drawn: p.drawn || 0, recvAtk: p.recvAtk || 0, dealtAtk: p.dealtAtk || 0, maxHand: p.maxHand || 0, augCards: p.augCards || 0, augUsed: p.augUsed || 0, called: p.called || 0 }
       }))
@@ -1641,13 +1651,13 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         if (p.isAI && p.choice) this.add(now + this.range([500, 1200]), 'choose', p.choice.id, p.id, { cid: p.choice.id });
         if (p.isAI && p.augOffers && p.augOffers.length) this.add(now + this.range([700, 1600]), 'offer', p.augOffers[0].id, p.id, { oid: p.augOffers[0].id });
         if (p.isAI && p.oc && p.oc.st === 'win') {
-          if (this.rng() > this.o.aiMiss) this.add(now + this.range([250, 1800]), 'decl', p.oc.id, p.id);
+          if (this.rng() > this.o.aiMiss) this.add(now + this.range(st.cfg.oneCardRace ? [250, 1300] : [250, 1800]), 'decl', p.oc.id, p.id);
           else this.seen.add('decl:' + p.oc.id);
         }
-        if (p.oc && p.oc.st === 'vul') {
+        if (callable(st, p, now)) {
           for (const q of st.players) {
             if (q.isAI && q.id !== p.id && q.status !== 'bankrupt')
-              this.add(now + this.range(this.o.aiReact), 'call', p.oc.id + '_' + q.id, q.id, { target: p.id, ocid: p.oc.id });
+              this.add(now + this.range(st.cfg.oneCardRace ? [900, 2600] : this.o.aiReact), 'call', p.oc.id + '_' + q.id, q.id, { target: p.id, ocid: p.oc.id });
           }
         }
       }
@@ -1679,7 +1689,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
           if (p.oc && p.oc.id === t.key && p.oc.st === 'win') this.act(t.pid, { t: 'declare' }, now);
         } else if (t.kind === 'call') {
           const tg = st.players[t.target];
-          if (!st.phase && tg.oc && tg.oc.id === t.ocid && tg.oc.st === 'vul' && st.players[t.pid].status !== 'bankrupt') this.act(t.pid, { t: 'callout', target: t.target }, now);
+          if (!st.phase && tg.oc && tg.oc.id === t.ocid && callable(st, tg, now) && st.players[t.pid].status !== 'bankrupt') this.act(t.pid, { t: 'callout', target: t.target }, now);
         }
       }
     }
@@ -1703,7 +1713,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
   root.OneCard = {
     SUITS, SUIT_SYM, SUIT_NAME, RANK_LBL, CARDS, BJ, CJ, AUGC, PERSONA, DEFAULT_CFG, AUGS, AUG_POOL, GRADE_NAME,
     cardName, isAttack, attackVal, attackValP, isSpecial, isDefense, canPlay, ctxFor, legalCards, activeCount, nextIdx, multiOk,
-    createGame, act, tick, viewFor, checkCards, aiChoose, aiPickAug, aiPickOffer, Table, simulate, makeRng, has, augAvail, augOf
+    createGame, act, tick, viewFor, checkCards, callable, aiChoose, aiPickAug, aiPickOffer, Table, simulate, makeRng, has, augAvail, augOf
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1728,7 +1738,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
 
   const S = {
     name: store.get('name', ''), aiN: store.get('aiN', 3),
-    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); const ver = store.get('cfgv', 1); if (ver < 2) delete c.limit; if (ver < 3) ['bjVal', 'cjVal', 'twoVal', 'aceVal', 'spadeAVal', 'twoCounter', 'aceCounter', 'jokerCounter', 'counterWeak'].forEach(k => delete c[k]); if (ver < 3) { store.set('cfg', c); store.set('cfgv', 3); } return c; })()),
+    cfg: Object.assign({}, E.DEFAULT_CFG, (function () { const c = store.get('cfg', {}); const ver = store.get('cfgv', 1); if (ver < 2) delete c.limit; if (ver < 3) ['bjVal', 'cjVal', 'twoVal', 'aceVal', 'spadeAVal', 'twoCounter', 'aceCounter', 'jokerCounter', 'counterWeak'].forEach(k => delete c[k]); if (ver < 4) { delete c.oneCardPenalty; delete c.oneCardRace; store.set('cfg', c); store.set('cfgv', 4); } return c; })()),
     personas: store.get('personas', []), fast: store.get('fast', false),
     vol: store.get('vol', 0.6), mute: store.get('mute', false), roomTotal: store.get('roomTotal', 4), cls: store.get('cls', '')
   };
@@ -1850,7 +1860,8 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     { k: 'endAtRemain', l: '남은 인원 종료', o: [0, 2, 3], u: '명', z: '끔' },
     { k: 'limit', l: '파산', o: [0, 20, 25, 30], u: '장 이상', z: '없음' },
     { k: 'turnSec', l: '턴 제한', o: [0, 15, 20, 30, 45, 60], u: '초', z: '끔' },
-    { k: 'oneCardSec', l: '원카드 선언 시간', o: [2, 3, 4, 5, 6], u: '초' },
+    { k: 'oneCardRace', l: '원카드는 먼저 외치는 사람이 이김' },
+    { k: 'oneCardSec', l: '(끔일 때) 본인 유예', o: [2, 3, 4, 5, 6], u: '초' },
     { k: 'oneCardPenalty', l: '원카드 벌칙', o: [1, 2, 3], u: '장' },
     { k: 'augments', l: '✨ 증강 사용' },
     { h: '특수 카드' },
@@ -1928,7 +1939,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       ['시작 손패', `${cfg.handSize}장 (${cfg.bigThreshold}명 이상이면 ${cfg.handSizeBig}장)`, true],
       ['기본', '버린 더미 맨 위 카드와 무늬 또는 숫자가 같은 카드 1장. 없거나 내기 싫으면 1장 뽑고 턴 종료', true],
       ['승리', cfg.endOnFirst ? '손패를 다 털면 승리 — 1명 나오면 즉시 종료(나머지는 손패 적은 순)' : '손패를 다 털면 승리 — 순위가 정해질 때까지 계속', true],
-      ['원카드', `1장 남으면 ${cfg.oneCardSec}초 안에 "원카드!" — 못 누르면 다른 사람이 "원카드 공격!" → ${cfg.oneCardPenalty}장 벌칙`, true],
+      ['원카드', cfg.oneCardRace ? `1장 남는 순간 누구나 "원카드!"를 누를 수 있음(스페이스바) — 본인이 먼저 누르면 안전, 다른 사람이 먼저 누르면 본인이 ${cfg.oneCardPenalty}장 먹음` : `1장 남으면 ${cfg.oneCardSec}초 안에 "원카드!" — 못 누르면 다른 사람이 "원카드 공격!" → ${cfg.oneCardPenalty}장 벌칙`, true],
       ['시간 제한', cfg.timeLimit ? `${cfg.timeLimit}분 — 시간이 되면 남은 사람은 손패 적은 순으로 순위` : '없음', cfg.timeLimit > 0],
       ['남은 인원 종료', cfg.endAtRemain ? `남은 사람이 ${cfg.endAtRemain}명이 되면 종료 — 손패 적은 순으로 순위 (시작 인원이 그보다 많을 때만)` : '없음', cfg.endAtRemain > 0],
       ['파산', cfg.limit > 0 ? `손패 ${cfg.limit}장 이상이면 탈락 (카드는 뽑는 더미 아래로)` : '없음 — 카드가 아무리 쌓여도 탈락하지 않음', cfg.limit > 0],
@@ -2105,7 +2116,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
       const tg = el.querySelector('.tag'); const tgt = p.away ? '🔌 끊김 · AI 대신' : p.isAI ? 'AI · ' + E.PERSONA[p.persona] : '사람'; if (tg.textContent !== tgt) { tg.textContent = tgt; tg.className = 'tag ' + (p.away ? 'away' : p.isAI ? p.persona : 'me'); }
       el.querySelector('.sAugs').innerHTML = p.augs.map(a => `<span class="g-${E.AUGS[a.id].g}${E.AUGS[a.id].kind === 'active' && a.uses <= 0 ? ' u' : ''}" title="${E.AUGS[a.id].name} — ${E.AUGS[a.id].desc}">${AUG_ICON[a.id] || '✨'}</span>`).join('');
       el.classList.toggle('pick', !!(mode && mode.kind === 'target' && p.status === 'playing'));
-      el.querySelector('.ocw').innerHTML = p.picking ? '<div class="ocdot" style="background:#7048e8">🎴 증강 고르는 중</div>' : p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : '') : '';
+      el.querySelector('.ocw').innerHTML = p.picking ? '<div class="ocdot" style="background:#7048e8">🎴 증강 고르는 중</div>' : p.oc && p.status === 'playing' ? (p.oc.st === 'ok' ? '<div class="ocdot">원카드</div>' : p.oc.st === 'vul' ? '<div class="ocdot" style="background:#e03131">선언 놓침!</div>' : (v.cfg.oneCardRace && p.oc.st === 'win' ? '<div class="ocdot" style="background:#f08c00">⚠ 1장!</div>' : '')) : '';
     });
     $('#meBox').classList.toggle('cur', myTurn);
     $('#meBox .sub').textContent = myP.status === 'done' ? `${myP.place}등!` : myP.status === 'bankrupt' ? '파산' : `손패 ${dealing ? 0 : myP.count}장`;
@@ -2146,10 +2157,11 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     bd.textContent = myTurn && v.attack > 0 ? `${v.attack}장 받기` : '카드 뽑기';
     bd.classList.toggle('r', myTurn && v.attack > 0);
     $('#btnOne').classList.toggle('hidden', !(myP.oc && myP.oc.st === 'win') || BOT);
-    const vul = v.players.filter(p => p.id !== me && p.oc && p.oc.st === 'vul' && p.status === 'playing');
+    const tnow = performance.now();
+    const vul = v.players.filter(p => p.id !== me && p.status === 'playing' && p.oc && (p.oc.st === 'vul' || (v.cfg.oneCardRace && p.oc.st === 'win' && tnow >= (p.oc.grace || 0))));
     const bc = $('#btnCall');
     bc.classList.toggle('hidden', !vul.length || myP.status === 'bankrupt' || BOT);
-    if (vul.length) { bc.textContent = `원카드 공격! → ${vul[0].name}`; bc.dataset.target = vul[0].id; }
+    if (vul.length) { bc.textContent = v.cfg.oneCardRace ? `🔔 원카드! (${vul[0].name})` : `원카드 공격! → ${vul[0].name}`; bc.dataset.target = vul[0].id; }
     if (modalKind === 'suit' && !myTurn) closeModal();
     // 증강
     const myAugTurn = myTurn && !v.phase && !BOT;
@@ -2244,6 +2256,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
   document.addEventListener('keydown', e => {
     if (!st || $('#game').classList.contains('hidden')) return;
     if (e.code === 'Space' && !$('#btnOne').classList.contains('hidden')) { e.preventDefault(); send({ t: 'declare' }); }
+    else if (e.code === 'Space' && !$('#btnCall').classList.contains('hidden')) { e.preventDefault(); send({ t: 'callout', target: +$('#btnCall').dataset.target }); }
   });
 
   /* ---------------- 타이머 표시 ---------------- */
@@ -2278,7 +2291,9 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
     if (st.phase) { const bar = document.querySelector('#augPick .apTimer i'); if (bar) bar.style.width = Math.max(0, (st.phase.dl - now) / (st.cfg.augPickSec * 10)) + '%'; }
     else if (st.players[me].augOffers && st.players[me].augOffers.length) { const bar = document.querySelector('#augPick .apTimer i'); if (bar) bar.style.width = Math.max(0, (st.players[me].augOffers[0].dl - now) / 150) + '%'; }
     if (st.players[me].choice && mode && mode.kind === 'choice') { const t = $('#modeBar .cd'); if (t) t.textContent = Math.max(0, Math.ceil((st.players[me].choice.dl - now) / 1000)) + '초'; }
-    if (p.oc && p.oc.st === 'win') $('#btnOne').textContent = `원카드! ${Math.max(0, (p.oc.dl - now) / 1000).toFixed(1)}`;
+    if (p.oc && p.oc.st === 'win') $('#btnOne').textContent = st.cfg.oneCardRace ? '원카드! (스페이스)' : `원카드! ${Math.max(0, (p.oc.dl - now) / 1000).toFixed(1)}`;
+    // 먼저 외치기: 남의 1장 상태가 보호 시간(원카드 여유)을 지나면 버튼이 떠야 하므로 주기적으로 확인
+    if (st.cfg.oneCardRace && st.players.some(q => q.id !== me && q.oc && q.oc.st === 'win' && q.oc.grace > now - 200 && q.oc.grace <= now)) render();
   }
 
   /* ---------------- 연출 ---------------- */
@@ -2424,11 +2439,11 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         case 'oneCard': seatBubble(e.pid, '원카드!'); SFX.one(); log(`${nm(e.pid)} 원카드!`); break;
         case 'oneVul': log(`${nm(e.pid)} 원카드 선언을 놓쳤다!`, 'hot'); if (e.pid !== me) SFX.click(); break;
         case 'callout': {
-          seatStamp(e.target, '원카드 공격!'); seatBubble(e.pid, '원카드 공격!'); SFX.stamp(); if (e.target === me) { shake(1); flashRed(); }
+          seatStamp(e.target, st.cfg.oneCardRace ? `+${e.n}장!` : '원카드 공격!'); seatBubble(e.pid, '원카드!'); SFX.stamp(); if (e.target === me) { shake(1); flashRed(); }
           const from = centerOf($('#pileDraw'));
           if (e.target === me) e.cards.forEach((id, i) => { const el = handEls.get(id); if (el) flyIn(el, i * 90); });
           else for (let i = 0; i < e.n; i++) ghost(from, seatXY(e.target), { delay: i * 90 });
-          log(`${nm(e.pid)} → ${nm(e.target)} 원카드 공격! 벌칙 ${e.n}장`, 'hot');
+          log(st.cfg.oneCardRace ? `🔔 ${nm(e.pid)}가 먼저 외쳤다! ${nm(e.target)} ${e.n}장 먹음` : `${nm(e.pid)} → ${nm(e.target)} 원카드 공격! 벌칙 ${e.n}장`, 'hot');
           break;
         }
         case 'finish': banner(`🏆 ${p.name} ${e.place}등!`, '#ffd43b'); log(`${nm(e.pid)} 손패를 다 털었다! ${e.place}등`, 'hot'); if (e.pid === me) SFX.win(); else SFX.one(); break;
@@ -3050,7 +3065,7 @@ table.rules td.off{color:#adb5bd;text-decoration:line-through}
         cfg: v.cfg, players: v.players.map(p => ({
           id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, status: p.status, place: p.place, away: p.away,
           hand: p.id === me2 ? v.hand.slice() : new Array(p.count).fill(-1),
-          oc: p.oc ? { st: p.oc.st, dl: t(p.oc.dl), id: 0 } : null,
+          oc: p.oc ? { st: p.oc.st, dl: t(p.oc.dl), grace: t(p.oc.grace), id: 0 } : null,
           augs: p.augs.map(a => ({ id: a.id, uses: a.uses })), extra: p.extra,
           played: p.s.played, drawn: p.s.drawn, recvAtk: p.s.recvAtk, dealtAtk: p.s.dealtAtk, maxHand: p.s.maxHand, augCards: p.s.augCards, augUsed: p.s.augUsed, called: p.s.called,
           choice: p.id === me2 && v.choice ? Object.assign({}, v.choice, { dl: t(v.choice.dl) }) : null, picking: p.picking,

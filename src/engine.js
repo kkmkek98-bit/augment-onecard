@@ -37,7 +37,8 @@
     finishOnSpecial: true,  // 특수 카드로 끝내기 허용
     extraDeck: true,        // 뽑을 카드가 하나도 없으면 새 덱 추가 (v9~, 최대 5덱)
     autoRecycle: true,      // 버린 더미는 최근 한 바퀴(남은 인원 수)만 남기고 나머지는 매 턴 뽑는 더미로 (v8~)
-    oneCardSec: 3, oneCardPenalty: 2,
+    oneCardRace: true,      // (v13~) 원카드는 먼저 외치는 사람이 이김: 1장 되는 순간 누구나 누를 수 있음, 남이 먼저 누르면 본인이 벌칙
+    oneCardSec: 3, oneCardPenalty: 1, // oneCardSec는 '본인 3초 유예' 규칙(oneCardRace 끔)일 때만
     turnSec: 30,            // 사람 턴 제한(0 = 끔)
     augments: true,         // 증강 사용
     augPickSec: 20,         // 증강 선택 제한 시간
@@ -54,9 +55,9 @@
     // 실버
     light: { g: 'S', name: '가벼운 손', kind: 'instant', desc: '손패 1장을 골라 버린다', v: 5 },
     armor: { g: 'S', name: '두꺼운 갑옷', kind: 'passive', desc: '공격을 받을 때 1장 덜 받는다 (최소 1장)', v: 6, small: true },
-    oc6: { g: 'S', name: '원카드 여유', kind: 'passive', desc: '원카드 선언 시간 3초 → 6초', v: 2 },
+    oc6: { g: 'S', name: '원카드 여유', kind: 'passive', desc: '내가 원카드가 되면 1.5초 동안은 나만 외칠 수 있다 (유예 규칙일 땐 3초 → 6초)', v: 3 },
     sharpEye: { g: 'S', name: '눈썰미', kind: 'passive', desc: '내 원카드 공격이 성공하면 벌칙 +1장', v: 3, small: true },
-    ironface: { g: 'S', name: '철판', kind: 'passive', desc: '원카드 공격을 당하면 벌칙 1장 덜 받는다', v: 3, small: true },
+    ironface: { g: 'S', name: '철판', kind: 'passive', desc: '원카드 공격을 당하면 벌칙 1장 덜 받는다 (0장까지)', v: 3, small: true },
     seven: { g: 'S', name: '무늬 마술사', kind: 'passive', desc: '7을 낼 때 손패 1장을 골라 같이 버린다', v: 5, small: true },
     relaxed: { g: 'S', name: '느긋함', kind: 'passive', desc: '내 턴 제한 +15초', v: 1 },
     pick2: { g: 'S', name: '골라 뽑기', kind: 'active', uses: 2, desc: '1장 뽑을 때 2장을 보고 좋은 쪽을 가진다. 낼 수 있는 카드면 이어서 낸다', v: 5 },
@@ -257,6 +258,12 @@
     ev.push({ t: 'turn', pid: idx, turnId: st.turnId });
   }
   function turnSecFor(st, p) { return st.cfg.turnSec + (has(p, 'relaxed') ? 15 : 0); }
+  // 남이 원카드 공격(먼저 외치기)을 할 수 있는 상태인가
+  function callable(st, tg, now) {
+    if (!tg || !tg.oc || tg.status !== 'playing') return false;
+    if (tg.oc.st === 'vul') return true;
+    return !!st.cfg.oneCardRace && tg.oc.st === 'win' && now >= (tg.oc.grace || 0);
+  }
   function ocSecFor(st, p) { return has(p, 'oc6') ? 6 : st.cfg.oneCardSec; }
 
   function createGame(cfgIn, specs, seed, now) {
@@ -437,7 +444,10 @@
       return;
     }
     if (p.hand.length === 1) {
-      if (!p.oc) { p.oc = { st: 'win', dl: now + ocSecFor(st, p) * 1000, id: ++st.seq }; ev.push({ t: 'oneWindow', pid: p.id }); }
+      if (!p.oc) {
+        p.oc = st.cfg.oneCardRace ? { st: 'win', dl: 0, grace: has(p, 'oc6') ? now + 1500 : now, id: ++st.seq } : { st: 'win', dl: now + ocSecFor(st, p) * 1000, grace: 0, id: ++st.seq };
+        ev.push({ t: 'oneWindow', pid: p.id });
+      }
     } else p.oc = null;
     if (p.choice && p.choice.n > p.hand.length) p.choice.n = p.hand.length;
     if (st.cfg.limit > 0 && p.hand.length >= st.cfg.limit) bankrupt(st, p, ev);
@@ -661,7 +671,7 @@
         const tg = st.players[a.target];
         if (!tg || tg.id === pid) return fail('잘못된 대상');
         if (p.status === 'bankrupt') return fail('파산한 플레이어');
-        if (!tg.oc || tg.oc.st !== 'vul') return fail('지적할 수 없습니다');
+        if (!callable(st, tg, now)) return fail('지금은 외칠 수 없습니다');
         tg.oc = null;
         st.stats.callouts++; p.called = (p.called || 0) + 1;
         if (has(p, 'dump') && p.status === 'playing' && p.hand.length >= 2) {
@@ -675,7 +685,7 @@
         } else {
           let n = cfg.oneCardPenalty;
           if (has(p, 'sharpEye')) { n++; fx(st, p, 'sharpEye', ev); }
-          if (has(tg, 'ironface')) { n = Math.max(1, n - 1); fx(st, tg, 'ironface', ev); }
+          if (has(tg, 'ironface')) { n = Math.max(0, n - 1); fx(st, tg, 'ironface', ev); }
           const d = drawCards(st, tg, n, ev, now, false);
           ev.push({ t: 'callout', pid, target: tg.id, n: d.got.length, cards: d.got });
         }
@@ -936,7 +946,7 @@
       return ev;
     }
     for (const p of st.players) {
-      if (p.oc && p.oc.st === 'win' && now >= p.oc.dl) { p.oc.st = 'vul'; ev.push({ t: 'oneVul', pid: p.id }); }
+      if (!st.cfg.oneCardRace && p.oc && p.oc.st === 'win' && now >= p.oc.dl) { p.oc.st = 'vul'; ev.push({ t: 'oneVul', pid: p.id }); }
       if (p.augOffers && p.augOffers.length && now >= p.augOffers[0].dl) {
         const r = act(st, p.id, { t: 'augCardPick', idx: Math.floor(rand(st) * 3), auto: true }, now);
         for (const e of r.ev) ev.push(e);
@@ -976,7 +986,7 @@
         rerolled: ph.rerolled[pid] ? ph.rerolled[pid].slice() : null, done: Object.assign({}, ph.done) } : null,
       players: st.players.map(p => ({
         id: p.id, name: p.name, isAI: p.isAI, persona: p.persona, color: p.color, count: p.hand.length,
-        status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl } : null,
+        status: p.status, place: p.place, oc: p.oc ? { st: p.oc.st, dl: p.oc.dl, grace: p.oc.grace || 0 } : null,
         augs: p.augs.map(x => ({ id: x.id, uses: x.uses })), extra: !!p.extra, choosing: !!p.choice, away: !!p.away, picking: !!((p.augOffers && p.augOffers.length) || p.picking),
         s: { played: p.played || 0, drawn: p.drawn || 0, recvAtk: p.recvAtk || 0, dealtAtk: p.dealtAtk || 0, maxHand: p.maxHand || 0, augCards: p.augCards || 0, augUsed: p.augUsed || 0, called: p.called || 0 }
       }))
@@ -1183,13 +1193,13 @@
         if (p.isAI && p.choice) this.add(now + this.range([500, 1200]), 'choose', p.choice.id, p.id, { cid: p.choice.id });
         if (p.isAI && p.augOffers && p.augOffers.length) this.add(now + this.range([700, 1600]), 'offer', p.augOffers[0].id, p.id, { oid: p.augOffers[0].id });
         if (p.isAI && p.oc && p.oc.st === 'win') {
-          if (this.rng() > this.o.aiMiss) this.add(now + this.range([250, 1800]), 'decl', p.oc.id, p.id);
+          if (this.rng() > this.o.aiMiss) this.add(now + this.range(st.cfg.oneCardRace ? [250, 1300] : [250, 1800]), 'decl', p.oc.id, p.id);
           else this.seen.add('decl:' + p.oc.id);
         }
-        if (p.oc && p.oc.st === 'vul') {
+        if (callable(st, p, now)) {
           for (const q of st.players) {
             if (q.isAI && q.id !== p.id && q.status !== 'bankrupt')
-              this.add(now + this.range(this.o.aiReact), 'call', p.oc.id + '_' + q.id, q.id, { target: p.id, ocid: p.oc.id });
+              this.add(now + this.range(st.cfg.oneCardRace ? [900, 2600] : this.o.aiReact), 'call', p.oc.id + '_' + q.id, q.id, { target: p.id, ocid: p.oc.id });
           }
         }
       }
@@ -1221,7 +1231,7 @@
           if (p.oc && p.oc.id === t.key && p.oc.st === 'win') this.act(t.pid, { t: 'declare' }, now);
         } else if (t.kind === 'call') {
           const tg = st.players[t.target];
-          if (!st.phase && tg.oc && tg.oc.id === t.ocid && tg.oc.st === 'vul' && st.players[t.pid].status !== 'bankrupt') this.act(t.pid, { t: 'callout', target: t.target }, now);
+          if (!st.phase && tg.oc && tg.oc.id === t.ocid && callable(st, tg, now) && st.players[t.pid].status !== 'bankrupt') this.act(t.pid, { t: 'callout', target: t.target }, now);
         }
       }
     }
@@ -1245,6 +1255,6 @@
   root.OneCard = {
     SUITS, SUIT_SYM, SUIT_NAME, RANK_LBL, CARDS, BJ, CJ, AUGC, PERSONA, DEFAULT_CFG, AUGS, AUG_POOL, GRADE_NAME,
     cardName, isAttack, attackVal, attackValP, isSpecial, isDefense, canPlay, ctxFor, legalCards, activeCount, nextIdx, multiOk,
-    createGame, act, tick, viewFor, checkCards, aiChoose, aiPickAug, aiPickOffer, Table, simulate, makeRng, has, augAvail, augOf
+    createGame, act, tick, viewFor, checkCards, callable, aiChoose, aiPickAug, aiPickOffer, Table, simulate, makeRng, has, augAvail, augOf
   };
 })(typeof window !== 'undefined' ? window : globalThis);
